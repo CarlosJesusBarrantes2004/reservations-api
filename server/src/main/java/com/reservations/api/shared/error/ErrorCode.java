@@ -1,0 +1,13 @@
+package com.reservations.api.shared.error;
+
+public enum ErrorCode {
+    VALIDATION_ERROR,
+    MALFORMED_REQUEST,
+    INVALID_PARAMETER,
+    INVALID_SCHEDULE,
+    RESOURCE_NOT_FOUND,
+    DUPLICATE_RESOURCE_NAME,
+    RESOURCE_HAS_FUTURE_BOOKINGS,
+    RESOURCE_BUSY,
+    INTERNAL_ERROR
+}

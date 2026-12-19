@@ -23,7 +23,7 @@
   - **Cubre:** RF-3 (CA-3.1, CA-3.4), RF-4 (CA-4.3–CA-4.5), RF-5 (CA-5.3, CA-5.4), RF-6 (CA-6.1–CA-6.4), RNF-2, RNF-7.
   - **Verificación:** `cd server && ./mvnw test -Dtest=SlotGeneratorTest`.
 
-- [ ] **T3 — Base de errores en `shared/` y reloj inyectable**
+- [x] **T3 — Base de errores en `shared/` y reloj inyectable**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/shared/error/ErrorCode.java`.
     - Crear `server/src/main/java/com/reservations/api/shared/error/ApiError.java`.
