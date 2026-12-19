@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1 completada:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`. Sin lógica de negocio aún; siguiente T2 (`SlotGenerator`).
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T2 completadas:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido). Siguiente: T3 (base de errores en `shared/` y `Clock`).
 
 ## Decisiones (y por qué)
 
@@ -25,4 +25,4 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1 completada:** paquete
 
 ## Próximos pasos
 
-- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T2: `SlotGenerator` + tests, dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia y cierre.
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T3: base de errores en `shared/` + `Clock`, dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia y cierre.

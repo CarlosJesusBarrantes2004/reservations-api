@@ -14,7 +14,7 @@
   - **Cubre:** RNF-2, RNF-4, RNF-7; D-1; constitución §6 (sin secretos).
   - **Verificación:** `cd server && ./mvnw test -Dtest=ReservationsApiApplicationTests` y `cd server && ./mvnw -q -DskipTests compile`.
 
-- [ ] **T2 — `SlotGenerator` puro y pruebas unitarias**
+- [x] **T2 — `SlotGenerator` puro y pruebas unitarias**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/resource/domain/ScheduleWindow.java`.
     - Crear `server/src/main/java/com/reservations/api/resource/domain/Slot.java`.
