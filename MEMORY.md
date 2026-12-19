@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T3 completadas:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` (`ErrorCode`, `ApiError`, `FieldViolation`, `ApiException`) y `TimeConfig` con bean `Clock.systemUTC()`. Siguiente: T4 (dominio `resource/` y `booking/` mínimo).
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T4 completadas:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` (`ErrorCode`, `ApiError`, `FieldViolation`, `ApiException`) y `TimeConfig` con bean `Clock.systemUTC()`; dominio `Resource` (UUID, `@Version`, horarios, marcas UTC, `deactivate`/`activate`), `ResourceType`, excepciones de dominio y `Booking`/`BookingStatus` mínimo. Siguiente: T5 (repositorios y persistencia con H2).
 
 ## Decisiones (y por qué)
 
@@ -25,4 +25,4 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T3 completadas:** p
 
 ## Próximos pasos
 
-- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T4: dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia y cierre.
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T5: repositorios con bloqueo pesimista, servicio/DTOs, controller/errores, tests de concurrencia y cierre.

@@ -33,7 +33,7 @@
   - **Cubre:** RF-11 (base de códigos y formato), RNF-2, RNF-3, RNF-8; D-12, D-14, D-16.
   - **Verificación:** `cd server && ./mvnw -q -DskipTests compile`.
 
-- [ ] **T4 — Dominio `resource/` y `booking/` mínimo**
+- [x] **T4 — Dominio `resource/` y `booking/` mínimo**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/resource/domain/ResourceType.java`.
     - Crear `server/src/main/java/com/reservations/api/resource/domain/Resource.java` (agregado JPA, `@Version`, horarios, marcas UTC y métodos `deactivate`/`activate`).
