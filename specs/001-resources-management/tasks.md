@@ -46,7 +46,7 @@
   - **Cubre:** RF-1, RF-2 (CA-2.4, CA-2.6), RF-3, RF-4, RF-5, RF-9 (CA-9.2–CA-9.5), RF-10, RF-12, RNF-2, RNF-4, RNF-10; D-2, D-3, D-5, D-6, D-7, D-10.
   - **Verificación:** `cd server && ./mvnw -q -DskipTests compile`.
 
-- [ ] **T5 — Repositorios y persistencia con H2**
+- [x] **T5 — Repositorios y persistencia con H2**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/resource/repository/ResourceRepository.java` (consultas por nombre normalizado, listados ordenados y `findByIdForUpdate` con `@Lock(PESSIMISTIC_WRITE)`).
     - Crear `server/src/main/java/com/reservations/api/booking/repository/BookingRepository.java` (`existsBlockingFuture` con `startAt >= :now` y estados `PENDING`/`CONFIRMED`; documentar contrato de bloqueo para futuras reservas).
