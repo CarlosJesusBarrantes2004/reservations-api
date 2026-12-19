@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`). Sin lógica de negocio aún.
 
-Spec `specs/001-resources-management/spec.md` redactada y aprobada (alta, listado, consulta, desactivación y reactivación de recursos reservables). Falta `plan.md` e implementación.
+Spec `specs/001-resources-management/spec.md` y `plan.md` redactados y aprobados (alta, listado, consulta, desactivación y reactivación de recursos reservables). Implementación pendiente.
 
 ## Decisiones (y por qué)
 
@@ -17,6 +17,7 @@ Spec `specs/001-resources-management/spec.md` redactada y aprobada (alta, listad
 - **Recursos (spec 001):** nombre único global sin distinguir mayúsculas (409), tipo como lista cerrada (cancha/consultorio/barbero/taller/otro), una sola franja horaria por día y zona horaria por recurso. Se evita edición y excepciones de horario para acotar el alcance.
 - **Desactivación bloqueada por reservas futuras PENDING/CONFIRMED (409)** en lugar de cancelarlas o permitir reservas huérfanas: mantiene la coherencia entre recurso y reservas sin efectos automáticos destructivos.
 - **Duración fija + margen no reservable por recurso:** modela el tiempo real de limpieza/transición sin introducir múltiples duraciones por recurso.
+- **Plan 001:** nombre único vía columna `name_normalized` + índice único (no se confía en collation CI); desactivación con bloqueo pesimista de la fila del recurso y contrato de que toda reserva debe tomar el mismo bloqueo antes de insertar; `booking/` entra mínimo solo para RF-9; H2 solo en tests (SQL Server sin Docker).
 
 ## Aprendizajes y errores a evitar
 
@@ -24,5 +25,4 @@ Spec `specs/001-resources-management/spec.md` redactada y aprobada (alta, listad
 
 ## Próximos pasos
 
-- Escribir `specs/001-resources-management/plan.md` (stack, entidades, endpoints, estrategia de unicidad normalizada y concurrencia).
-- Implementar spec 001 con tests y `./mvnw test` en verde.
+- Implementar spec 001 según `plan.md` (orden en §8: paquete base + H2, `SlotGenerator`, dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia).
