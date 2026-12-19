@@ -55,7 +55,7 @@
   - **Cubre:** RF-2 (CA-2.6), RF-3 (CA-3.2, CA-3.5), RF-7, RF-9 (CA-9.2–CA-9.4), RNF-1, RNF-5, RNF-6, RNF-7, RNF-10; D-4, D-9.
   - **Verificación:** `cd server && ./mvnw test -Dtest=ResourceRepositoryTest,BookingRepositoryTest`.
 
-- [ ] **T6 — Normalizador de nombre, DTOs, validadores y test de validación**
+- [x] **T6 — Normalizador de nombre, DTOs, validadores y test de validación**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/resource/service/ResourceNameNormalizer.java`.
     - Crear `server/src/main/java/com/reservations/api/resource/api/dto/CreateResourceRequest.java`.

@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T5 completadas:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` (`ErrorCode`, `ApiError`, `FieldViolation`, `ApiException`) y `TimeConfig` con bean `Clock.systemUTC()`; dominio `Resource` (UUID, `@Version`, horarios, marcas UTC, `deactivate`/`activate`), `ResourceType`, excepciones de dominio y `Booking`/`BookingStatus` mínimo; `ResourceRepository` (búsqueda normalizada, listados ordenados, `findByIdForUpdate` con bloqueo pesimista y timeout) y `BookingRepository.existsBlockingFuture`, con tests de persistencia en H2 (unicidad, checks, colección de horarios y borde `startAt == now`). Siguiente: T6 (normalizador, DTOs, validadores y test de validación).
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T6 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record` (`CreateResourceRequest`, `ScheduleWindowRequest`, `ResourceResponse`, `ScheduleWindowResponse`, `ResourceSummaryResponse`), `ResourceMapper` y validadores (`@ValidTimeZone`, `@ClosingAfterOpening`, `@UniqueDays`) con 17 tests de validación. Siguiente: T7 (`ResourceService` y tests con Mockito).
 
 ## Decisiones (y por qué)
 
@@ -22,7 +22,8 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T5 completadas:** p
 ## Aprendizajes y errores a evitar
 
 - `@Check` sobre el campo `@ElementCollection` sí genera la restricción en la tabla de colección (`resource_schedules` verificado en H2); `findByIdForUpdate` emite `for update wait 5` en H2.
+- Hibernate Validator 9 marca `@Valid` sobre la lista como deprecado: usar `List<@Valid Element>` (type-use) para cascada de validación.
 
 ## Próximos pasos
 
-- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T6: normalizador/DTOs/validadores, servicio, controller/errores, tests de concurrencia y cierre.
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T7: `ResourceService` + test con Mockito, concurrencia, controller/errores, integración y cierre.
