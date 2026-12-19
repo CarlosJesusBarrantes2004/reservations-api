@@ -19,7 +19,7 @@ Monorepo para getsionar reservas y turnos (clínicas, canchas, talleres, barber�
 - **Idioma:** código, nombres de clases/variables, endpoints y commits en inglés; interfaz de usuario y documentación (`docs/`, `specs/`, `MEMORY.md`) en español.
 - **Backend:** arquitectura en capas (`Controller -> Service -> Repository`). DTOs inmutables con Java `record`. Inyección de dependencias por constructor (sin `@Autowired` en campos). Manejo global de errores con `@RestControllerAdvice`.
 - **Frontend:** componentes funcionales tipados; lógica de llamadas HTTP aislada en `api/` dentro de cada feature, nunca mezclada en la vista.
-- **Commits:** Conventional Commits (`feat:`, `fix:`, `test:`, `docs:`, `chore:`).
+- **Commits:** Conventional Commits en inglés (`feat:`, `fix:`, `test:`, `docs:`, `chore:`). Al completar una tarea de `tasks.md` con su verificación en verde, revisa `git status`, haz `git add` **solo de los archivos de esa tarea** (incluido `tasks.md` y `MEMORY.md` si se actualizaron) y ejecuta `git commit`. No hagas `git push` salvo que el usuario lo pida.
 
 ## Reglas de dominio (trampas conocidas)
 
@@ -40,4 +40,6 @@ Monorepo para getsionar reservas y turnos (clínicas, canchas, talleres, barber�
 
 ## Límites
 
-- ✅ **Siempre:** actualizar `MEMORY.md` al terminar cada tarea, respetar las reglas de concurrencia/UTC, escribir tests antes o junto al cambio y ejecutar `./mvnw test` antes de dar por cerrada una tarea del backend.
+- ✅ **Siempre:** actualizar `MEMORY.md` al terminar cada tarea, respetar las reglas de concurrencia/UTC, escribir tests antes o junto al cambio y ejecutar `./mvnw test` antes de dar por cerrada una tarea del backend y hacer el commit correspondiente cuando quede en verde.
+- ⚠️ **Pregunta antes:** añadir dependencias nuevas (Maven o npm), cambiar el esquema de BD o crear archivos fuera de la spec activa.
+- 🚫 **Nunca:** usar `System.out.println`, exponer entidades JPA directamente en endpoints, hardcodear credenciales o avanzar con tests en rojo.
