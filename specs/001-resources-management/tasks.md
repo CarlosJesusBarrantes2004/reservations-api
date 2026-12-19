@@ -4,7 +4,7 @@
 
 ## Tareas
 
-- [ ] **T1 — Configuración base, paquete `com.reservations.api` y H2 de tests**
+- [x] **T1 — Configuración base, paquete `com.reservations.api` y H2 de tests**
   - **Archivos:**
     - Modificar `server/pom.xml` (añadir dependencia `com.h2database:h2` en scope `test`, sin más cambios).
     - Modificar `server/src/main/resources/application.yaml` (datasource SQL Server por variables de entorno, `ddl-auto: update`, `hibernate.jdbc.time_zone: UTC`, sin credenciales por defecto).

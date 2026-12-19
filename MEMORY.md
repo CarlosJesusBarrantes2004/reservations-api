@@ -4,9 +4,9 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 ## Estado actual
 
-Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`). Sin lógica de negocio aún.
+Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec `specs/001-resources-management/spec.md` y `plan.md` redactados y aprobados (alta, listado, consulta, desactivación y reactivación de recursos reservables). Implementación pendiente.
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1 completada:** paquete base `com.reservations.api`, H2 solo en tests (`MODE=MSSQLServer`, `LOCK_TIMEOUT=10000`), datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`. Sin lógica de negocio aún; siguiente T2 (`SlotGenerator`).
 
 ## Decisiones (y por qué)
 
@@ -25,4 +25,4 @@ Spec `specs/001-resources-management/spec.md` y `plan.md` redactados y aprobados
 
 ## Próximos pasos
 
-- Implementar spec 001 según `plan.md` (orden en §8: paquete base + H2, `SlotGenerator`, dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia).
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T2: `SlotGenerator` + tests, dominio/repos, servicio/DTOs, controller/errores, tests de concurrencia y cierre.
