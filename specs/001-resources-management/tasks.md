@@ -101,7 +101,7 @@
   - **Cubre:** RF-9 (CA-9.2, CA-9.3, CA-9.5), RNF-1, RNF-7; constitución §1 y §5.
   - **Verificación:** `cd server && ./mvnw test -Dtest=ResourceDeactivationConcurrencyTest`.
 
-- [ ] **T11 — Prueba de integración de la API**
+- [x] **T11 — Prueba de integración de la API**
   - **Archivos:**
     - Crear `server/src/test/java/com/reservations/api/resource/api/ResourceApiIntegrationTest.java` (`@SpringBootTest` + `@AutoConfigureMockMvc`; flujo crear → consultar → listar → desactivar → listar por defecto → listar con `includeInactive=true` → reactivar → listar).
   - **Cubre:** RF-1, RF-7, RF-8, RF-9, RF-10, RF-12 de punta a punta, RNF-2, RNF-4, RNF-7.
