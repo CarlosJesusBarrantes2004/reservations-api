@@ -74,7 +74,7 @@
   - **Cubre:** RF-1 (CA-1.2–CA-1.4), RF-2 (CA-2.1–CA-2.5), RF-3 (CA-3.2, CA-3.3, CA-3.5), RF-4 (CA-4.1, CA-4.2), RF-5 (CA-5.1, CA-5.2), RF-8, RF-11, RNF-4, RNF-8.
   - **Verificación:** `cd server && ./mvnw test -Dtest=CreateResourceRequestValidationTest`.
 
-- [ ] **T7 — `ResourceService` y pruebas unitarias con Mockito**
+- [x] **T7 — `ResourceService` y pruebas unitarias con Mockito**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/resource/service/ResourceService.java` (casos de uso `@Transactional`: crear, listar, consultar, desactivar y reactivar; inyección por constructor; bloqueo pesimista en desactivación/reactivación; captura de `DataIntegrityViolationException` en alta).
     - Crear `server/src/test/java/com/reservations/api/resource/service/ResourceServiceTest.java`.

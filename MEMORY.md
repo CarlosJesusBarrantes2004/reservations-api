@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T6 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record` (`CreateResourceRequest`, `ScheduleWindowRequest`, `ResourceResponse`, `ScheduleWindowResponse`, `ResourceSummaryResponse`), `ResourceMapper` y validadores (`@ValidTimeZone`, `@ClosingAfterOpening`, `@UniqueDays`) con 17 tests de validación. Siguiente: T7 (`ResourceService` y tests con Mockito).
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record`, `ResourceMapper` y validadores con 17 tests; `ResourceService` (crear/listar/consultar/desactivar/reactivar, `@Transactional`, bloqueo pesimista, captura de `DataIntegrityViolationException`, CA-5.4) con 16 tests Mockito. Siguiente: T8 (`ResourceCreationConcurrencyTest`).
 
 ## Decisiones (y por qué)
 
@@ -26,4 +26,4 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T6 completadas:** p
 
 ## Próximos pasos
 
-- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T7: `ResourceService` + test con Mockito, concurrencia, controller/errores, integración y cierre.
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T8: prueba de alta concurrente con nombre duplicado, luego controller/errores, concurrencia de desactivación, integración y cierre.
