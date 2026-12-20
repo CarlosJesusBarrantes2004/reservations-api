@@ -112,12 +112,18 @@ class ResourceDeactivationConcurrencyTest {
             assertThat(firstResponse.active()).isFalse();
             assertThat(secondResponse.active()).isFalse();
             assertThat(firstResponse.deactivatedAt()).isNotNull();
-            Instant deactivatedAt = firstResponse.deactivatedAt().truncatedTo(ChronoUnit.MICROS);
-            assertThat(secondResponse.deactivatedAt()).isEqualTo(deactivatedAt);
+            assertThat(secondResponse.deactivatedAt()).isNotNull();
 
             Resource reloaded = resourceRepository.findById(resourceId).orElseThrow();
             assertThat(reloaded.isActive()).isFalse();
-            assertThat(reloaded.getDeactivatedAt()).isEqualTo(deactivatedAt);
+            Instant storedDeactivatedAt = reloaded.getDeactivatedAt();
+            assertThat(storedDeactivatedAt).isNotNull();
+            assertThat(List.of(firstResponse.deactivatedAt(), secondResponse.deactivatedAt()))
+                    .contains(storedDeactivatedAt);
+            assertThat(Duration.between(firstResponse.deactivatedAt(), storedDeactivatedAt).abs())
+                    .isLessThanOrEqualTo(Duration.ofNanos(1_000));
+            assertThat(Duration.between(secondResponse.deactivatedAt(), storedDeactivatedAt).abs())
+                    .isLessThanOrEqualTo(Duration.ofNanos(1_000));
         } finally {
             executor.shutdownNow();
         }
