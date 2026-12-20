@@ -1,6 +1,6 @@
 # AGENTS.md - Reservations API
 
-Monorepo para getsionar reservas y turnos (clínicas, canchas, talleres, barberías) con control estricto de concurrencia: dos usuarios nunca pueden reservar el mismo recurso en el mismo horario.
+Monorepo para gestionar reservas y turnos (clínicas, canchas, talleres, barberías) con control estricto de concurrencia: dos usuarios nunca pueden reservar el mismo recurso en el mismo horario.
 
 ## Stack y estructura
 
