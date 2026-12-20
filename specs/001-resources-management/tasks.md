@@ -87,7 +87,7 @@
   - **Cubre:** RF-2 (CA-2.6), RF-11 (CA-11.4), RNF-5, RNF-7; constitución §1 y §5.
   - **Verificación:** `cd server && ./mvnw test -Dtest=ResourceCreationConcurrencyTest`.
 
-- [ ] **T9 — Manejo global de errores y `ResourceController`**
+- [x] **T9 — Manejo global de errores y `ResourceController`**
   - **Archivos:**
     - Crear `server/src/main/java/com/reservations/api/shared/error/GlobalExceptionHandler.java` (`@RestControllerAdvice` con el mapeo completo de §3.4).
     - Crear `server/src/main/java/com/reservations/api/resource/api/ResourceController.java` (5 endpoints de §3.1, delegación en `ResourceService`, `201` + `Location` en alta).
