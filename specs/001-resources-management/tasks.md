@@ -95,7 +95,7 @@
   - **Cubre:** RF-1, RF-7, RF-8, RF-9, RF-10, RF-11 (CA-11.1–CA-11.4), RNF-1 (mapeo de `RESOURCE_BUSY`), RNF-3, RNF-8; D-8, D-16.
   - **Verificación:** `cd server && ./mvnw test -Dtest=ResourceControllerTest`.
 
-- [ ] **T10 — Prueba de concurrencia de desactivación**
+- [x] **T10 — Prueba de concurrencia de desactivación**
   - **Archivos:**
     - Crear `server/src/test/java/com/reservations/api/resource/service/ResourceDeactivationConcurrencyTest.java` (`@SpringBootTest` sin `@Transactional` en el test; hilos con `CyclicBarrier`; servicio y repositorios reales; invariante: nunca recurso inactivo con reserva futura `PENDING`/`CONFIRMED`; dos desactivaciones simultáneas idempotentes).
   - **Cubre:** RF-9 (CA-9.2, CA-9.3, CA-9.5), RNF-1, RNF-7; constitución §1 y §5.
