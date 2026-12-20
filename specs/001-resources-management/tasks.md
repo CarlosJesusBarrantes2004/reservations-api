@@ -81,7 +81,7 @@
   - **Cubre:** RF-1–RF-12 (casos de uso, validación de negocio de CA-5.4, reglas de desactivación/reactivación, idempotencia y marcas de tiempo), RNF-1, RNF-2, RNF-4, RNF-5; D-12, D-14.
   - **Verificación:** `cd server && ./mvnw test -Dtest=ResourceServiceTest`.
 
-- [ ] **T8 — Prueba de alta concurrente con nombre duplicado**
+- [x] **T8 — Prueba de alta concurrente con nombre duplicado**
   - **Archivos:**
     - Crear `server/src/test/java/com/reservations/api/resource/service/ResourceCreationConcurrencyTest.java` (`@SpringBootTest`, dos hilos con nombres `"Cancha 1"` / `"cancha 1"`; exactamente un éxito y un `DuplicateResourceNameException`; un único registro en BD).
   - **Cubre:** RF-2 (CA-2.6), RF-11 (CA-11.4), RNF-5, RNF-7; constitución §1 y §5.

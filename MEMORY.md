@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record`, `ResourceMapper` y validadores con 17 tests; `ResourceService` (crear/listar/consultar/desactivar/reactivar, `@Transactional`, bloqueo pesimista, captura de `DataIntegrityViolationException`, CA-5.4) con 16 tests Mockito. Siguiente: T8 (`ResourceCreationConcurrencyTest`).
+Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record`, `ResourceMapper` y validadores con 17 tests; `ResourceService` (crear/listar/consultar/desactivar/reactivar, `@Transactional`, bloqueo pesimista, captura de `DataIntegrityViolationException`, CA-5.4) con 16 tests Mockito; `ResourceCreationConcurrencyTest` (`@SpringBootTest`, dos altas simultáneas `"Cancha 1"`/`"cancha 1"`: exactamente un éxito, un 409 y un único registro). Siguiente: T9 (`GlobalExceptionHandler` y `ResourceController`).
 
 ## Decisiones (y por qué)
 
@@ -23,7 +23,8 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** p
 
 - `@Check` sobre el campo `@ElementCollection` sí genera la restricción en la tabla de colección (`resource_schedules` verificado en H2); `findByIdForUpdate` emite `for update wait 5` en H2.
 - Hibernate Validator 9 marca `@Valid` sobre la lista como deprecado: usar `List<@Valid Element>` (type-use) para cascada de validación.
+- En tests `@SpringBootTest` de concurrencia el contexto se cachea y comparte H2: limpiar `bookings` y `resources` en `@BeforeEach`, sincronizar hilos con `CyclicBarrier` y acotar `Future.get` con timeout.
 
 ## Próximos pasos
 
-- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T8: prueba de alta concurrente con nombre duplicado, luego controller/errores, concurrencia de desactivación, integración y cierre.
+- Continuar spec 001 según `specs/001-resources-management/tasks.md` desde T9: manejo global de errores + controller, luego concurrencia de desactivación, integración y cierre.
