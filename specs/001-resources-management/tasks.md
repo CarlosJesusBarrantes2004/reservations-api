@@ -109,7 +109,7 @@
 
 ## Checklist de cierre
 
-- [ ] Suite completa del backend en verde: `cd server && ./mvnw test` (RNF-7, constitución §5).
-- [ ] Revisión final contra `docs/constitution.md` §1–§6: UTC, `409 Conflict` en colisiones/duplicados, DTOs `record` validados, errores uniformes, trazabilidad de reservas sin borrado físico, tests de concurrencia y ausencia de secretos.
-- [ ] Verificar que no hay credenciales hardcodeadas ni datos sensibles en el repositorio y que no se modificó `client/`.
-- [ ] Actualizar `MEMORY.md` con estado actual, decisiones relevantes, aprendizajes/errores a evitar y próximos pasos (máximo ~50 líneas, sin datos sensibles).
+- [x] Suite completa del backend en verde: `cd server && ./mvnw test` (RNF-7, constitución §5).
+- [x] Revisión final contra `docs/constitution.md` §1–§6: UTC, `409 Conflict` en colisiones/duplicados, DTOs `record` validados, errores uniformes, trazabilidad de reservas sin borrado físico, tests de concurrencia y ausencia de secretos.
+- [x] Verificar que no hay credenciales hardcodeadas ni datos sensibles en el repositorio y que no se modificó `client/`.
+- [x] Actualizar `MEMORY.md` con estado actual, decisiones relevantes, aprendizajes/errores a evitar y próximos pasos (máximo ~50 líneas, sin datos sensibles).

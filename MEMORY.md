@@ -6,7 +6,7 @@ Memoria del proyecto entre sesiones. Máximo ~50 líneas: resume o elimina lo qu
 
 Monorepo inicializado (`client/` con React + TypeScript + Vite y `server/` con Java 21 + Spring Boot + Maven + SQL Server). Estructura SDD creada (`AGENTS.md`, `MEMORY.md`, `docs/`, `specs/`).
 
-Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** paquete base `com.reservations.api`, H2 solo en tests, datasource SQL Server por variables de entorno y `hibernate.jdbc.time_zone=UTC`; `SlotGenerator` puro con `ScheduleWindow`, `Slot` y tests (DST incluido); `shared/error` y `TimeConfig` con `Clock`; dominio `Resource`/`Booking` mínimo, repositorios (`findByIdForUpdate` pesimista, `existsBlockingFuture`) y tests H2; `ResourceNameNormalizer`, DTOs `record`, `ResourceMapper` y validadores con 17 tests; `ResourceService` (crear/listar/consultar/desactivar/reactivar, `@Transactional`, bloqueo pesimista, captura de `DataIntegrityViolationException`, CA-5.4) con 16 tests Mockito; `ResourceCreationConcurrencyTest` (`@SpringBootTest`, dos altas simultáneas `"Cancha 1"`/`"cancha 1"`: exactamente un éxito, un 409 y un único registro); `GlobalExceptionHandler` (mapeo §3.4 con `Clock`, path, errores de Jackson 3), `ResourceController` (5 endpoints, `201` + `Location`) y `ResourceControllerTest` (15 tests `@WebMvcTest` + `@MockitoBean`); `ResourceDeactivationConcurrencyTest` (20 iteraciones desactivación vs. alta de reserva con bloqueo del recurso, invariante inactivo-sin-reservas y dos desactivaciones simultáneas idempotentes); `ResourceApiIntegrationTest` (`@SpringBootTest` + `@AutoConfigureMockMvc`, flujo completo crear → consultar → listar → desactivar → listar → reactivar → listar). Siguiente: checklist de cierre de la spec 001.
+Spec 001 (`specs/001-resources-management/`) **completada (T1–T11 + checklist de cierre)**: backend de recursos con dominio `Resource`/`Booking` mínimo, `SlotGenerator` puro (DST incluido), `ResourceService` transaccional con bloqueo pesimista, `ResourceController` + `GlobalExceptionHandler` uniforme, DTOs `record`/validadores, H2 solo en tests y SQL Server por variables de entorno con `jdbc.time_zone=UTC`. **Suite completa en verde: 78 tests** (`cd server && ./mvnw test`). `client/` sin cambios.
 
 ## Decisiones (y por qué)
 
@@ -25,8 +25,8 @@ Spec 001 (`spec.md`, `plan.md`, `tasks.md`) aprobada. **T1–T7 completadas:** p
 - Hibernate Validator 9 marca `@Valid` sobre la lista como deprecado: usar `List<@Valid Element>` (type-use) para cascada de validación.
 - En tests `@SpringBootTest` de concurrencia el contexto se cachea y comparte H2: limpiar `bookings` y `resources` en `@BeforeEach`, sincronizar hilos con `CyclicBarrier` y acotar `Future.get` con timeout.
 - Boot 4.2 usa Jackson 3 (`tools.jackson.databind`/`tools.jackson.core`); `@WebMvcTest` con `GlobalExceptionHandler` requiere `@Import(TimeConfig.class)` para el bean `Clock`.
-- Comparar marcas de tiempo entre respuesta en memoria y valor releído de BD truncando a `ChronoUnit.MICROS` (H2/SQL Server no conservan nanosegundos).
+- Comparar marcas de tiempo entre respuesta en memoria (nanosegundos) y BD: H2 redondea a microsegundos; usar tolerancia ≤ 1 µs o comparar el valor persistido, no truncar rígidamente.
 
 ## Próximos pasos
 
-- Completar checklist de cierre de la spec 001: suite completa `cd server && ./mvnw test`, revisión final contra `docs/constitution.md` y verificar que `client/` no se modificó.
+- Spec 001 cerrada. Siguiente: definir e implementar la spec de reservas reutilizando el contrato de bloqueo de `ResourceRepository.findByIdForUpdate` y `BookingRepository.existsBlockingFuture`.
