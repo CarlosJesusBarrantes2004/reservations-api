@@ -30,7 +30,7 @@
 - **Verificación:** `./mvnw test -Dtest=ApiErrorCompatibilityTest,ResourceControllerTest`
 
 ## T3 — Reglas puras de fecha, turno y normalización de email
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/domain/BookingDateRules.java`.
