@@ -12,3 +12,6 @@ spring:
       hibernate:
         jdbc:
           time_zone: UTC
+
+bookings:
+  pending-expiration: ${BOOKING_PENDING_EXPIRATION:PT5M}

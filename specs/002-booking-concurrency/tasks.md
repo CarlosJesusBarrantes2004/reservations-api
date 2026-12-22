@@ -5,7 +5,7 @@
 > Todos los comandos de verificación se ejecutan desde `server/`: `./mvnw test -Dtest=...`. Al cerrar cada tarea con su verificación en verde, marcar su checkbox como `- [x]` antes del commit de esa tarea; revisar `git status`, actualizar `MEMORY.md` si aporta una decisión/aprendizaje (breve, ≤50 líneas), hacer `git add` **solo** de los archivos de esa tarea (incluidos `tasks.md` y `MEMORY.md` si se actualizaron) y commit con Conventional Commits en inglés. No hacer `git push`.
 
 ## T1 — Configuración global de la expiración de bloqueos
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/config/BookingProperties.java` (`@ConfigurationProperties(prefix = "bookings")`, `Duration pendingExpiration` con `@DefaultValue("PT5M")`, validación `> 0` en constructor compacto).
