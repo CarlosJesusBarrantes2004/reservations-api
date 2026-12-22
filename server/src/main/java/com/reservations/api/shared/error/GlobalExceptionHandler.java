@@ -11,6 +11,7 @@ import org.springframework.http.converter.HttpMessageNotReadableException;
 import org.springframework.validation.FieldError;
 import org.springframework.validation.method.ParameterValidationResult;
 import org.springframework.web.bind.MethodArgumentNotValidException;
+import org.springframework.web.bind.MissingServletRequestParameterException;
 import org.springframework.web.bind.annotation.ExceptionHandler;
 import org.springframework.web.bind.annotation.RestControllerAdvice;
 import org.springframework.web.method.annotation.HandlerMethodValidationException;
@@ -81,12 +82,23 @@ public class GlobalExceptionHandler {
                 "El parámetro '" + exception.getName() + "' no es válido.", request, errors);
     }
 
+    @ExceptionHandler(MissingServletRequestParameterException.class)
+    public ResponseEntity<ApiError> handleMissingServletRequestParameter(
+            MissingServletRequestParameterException exception,
+            HttpServletRequest request) {
+        String parameterName = exception.getParameterName();
+        List<FieldViolation> errors = List.of(new FieldViolation(
+                parameterName, "El parámetro es obligatorio."));
+        return error(HttpStatus.BAD_REQUEST, ErrorCode.INVALID_PARAMETER,
+                "El parámetro '" + parameterName + "' es obligatorio.", request, errors);
+    }
+
     @ExceptionHandler(ApiException.class)
     public ResponseEntity<ApiError> handleApiException(
             ApiException exception,
             HttpServletRequest request) {
         return error(exception.getStatus(), exception.getErrorCode(),
-                exception.getMessage(), request, List.of());
+                exception.getMessage(), request, exception.getErrors(), exception.getSuggestedSlot());
     }
 
     @ExceptionHandler(PessimisticLockingFailureException.class)
@@ -112,13 +124,24 @@ public class GlobalExceptionHandler {
             String message,
             HttpServletRequest request,
             List<FieldViolation> errors) {
+        return error(status, code, message, request, errors, null);
+    }
+
+    private ResponseEntity<ApiError> error(
+            HttpStatus status,
+            ErrorCode code,
+            String message,
+            HttpServletRequest request,
+            List<FieldViolation> errors,
+            SuggestedSlot suggestedSlot) {
         ApiError body = new ApiError(
                 Instant.now(clock),
                 status.value(),
                 code,
                 message,
                 request.getRequestURI(),
-                errors);
+                errors,
+                suggestedSlot);
         return ResponseEntity.status(status).body(body);
     }
 

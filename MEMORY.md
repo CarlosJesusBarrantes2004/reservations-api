@@ -27,7 +27,7 @@ Spec 001 (`specs/001-resources-management/`) **completada (T1–T11 + checklist 
 - Boot 4.2 usa Jackson 3 (`tools.jackson.databind`/`tools.jackson.core`); `@WebMvcTest` con `GlobalExceptionHandler` requiere `@Import(TimeConfig.class)` para el bean `Clock`.
 - Comparar marcas de tiempo entre respuesta en memoria (nanosegundos) y BD: H2 redondea a microsegundos; usar tolerancia ≤ 1 µs o comparar el valor persistido, no truncar rígidamente.
 
-- Spec 002 en progreso: T1 completada (`BookingProperties` con `@DefaultValue("PT5M")`, validación `> 0` en constructor compacto que impide arrancar, `BookingConfig` y `bookings.pending-expiration` en `application.yaml`). Siguiente: T2 (errores uniformes y excepciones de dominio).
+- Spec 002 en progreso: T1–T2 completadas. T2 añadió `SuggestedSlot` opcional en `ApiError`/`ApiException` (constructor de 6 args compatible con 001), propagación de `errors`/`suggestedSlot` en `GlobalExceptionHandler`, mapeo de `MissingServletRequestParameterException` a 400 `INVALID_PARAMETER` y las 10 excepciones de dominio de reservas. Siguiente: T3 (reglas puras de fecha/turno/email).
 
 ## Próximos pasos
 

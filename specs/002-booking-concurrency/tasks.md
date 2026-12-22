@@ -16,7 +16,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingPropertiesTest`
 
 ## T2 — Contrato de errores uniforme y excepciones de dominio
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/shared/error/SuggestedSlot.java`.

@@ -11,9 +11,20 @@ public record ApiError(
         ErrorCode code,
         String message,
         String path,
-        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FieldViolation> errors) {
+        @JsonInclude(JsonInclude.Include.NON_EMPTY) List<FieldViolation> errors,
+        @JsonInclude(JsonInclude.Include.NON_NULL) SuggestedSlot suggestedSlot) {
 
     public ApiError {
         errors = errors == null ? List.of() : List.copyOf(errors);
+    }
+
+    public ApiError(
+            Instant timestamp,
+            int status,
+            ErrorCode code,
+            String message,
+            String path,
+            List<FieldViolation> errors) {
+        this(timestamp, status, code, message, path, errors, null);
     }
 }
