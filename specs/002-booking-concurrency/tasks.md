@@ -66,7 +66,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingTest,BookingRepositoryTest,ResourceDeactivationConcurrencyTest`
 
 ## T6 — Repositorio de reservas: consultas, bloqueos y restricciones en BD
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/repository/BookingRepository.java`: proyección `findResourceIdById`, `findByIdForUpdate` (`PESSIMISTIC_WRITE`), consultas de solapamiento activo, listado por rango con orden `startAt asc, id asc`, búsqueda de `PENDING` por email, selección con lock de `PENDING` vencidos por recurso/email y `existsBlockingFuture` con `b.startAt > :now` estricto y javadoc actualizado.
