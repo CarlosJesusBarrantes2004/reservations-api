@@ -84,7 +84,7 @@
 - **Verificación:** `./mvnw test -Dtest=CreateBookingRequestValidationTest,ConfirmBookingRequestValidationTest,CancelBookingRequestValidationTest,RescheduleBookingRequestValidationTest,BookingMapperTest`
 
 ## T8 — Servicio de expiración perezosa en transacción propia
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/service/PendingBookingExpirationService.java` (`REQUIRES_NEW`; `expireForResource(resourceId, now)` y `expireForEmail(emailNormalized, now)` con lock pesimista solo de `PENDING` vencidos; `expiresAt <= now`; conserva historial y libera claves).
