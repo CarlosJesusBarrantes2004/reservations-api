@@ -75,7 +75,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingRepositoryTest`
 
 ## T7 — DTOs de entrada/salida y mapper de reservas
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear en `server/src/main/java/com/reservations/api/booking/api/dto/`: `CreateBookingRequest`, `ConfirmBookingRequest`, `CancelBookingRequest`, `RescheduleBookingRequest`, `BookingResponse`, `BookingMapper`, `AvailabilityResponse`, `SlotAvailabilityResponse` (records validados, `strip()` en constructor compacto, opcionales vacíos → `null`).
