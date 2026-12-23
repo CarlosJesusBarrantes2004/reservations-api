@@ -43,7 +43,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingDateRulesTest,BookingSlotMatcherTest,BookingEmailNormalizerTest`
 
 ## T4 — Claves de unicidad y sugerencia de turno alternativo
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/domain/BookingKeys.java`.
