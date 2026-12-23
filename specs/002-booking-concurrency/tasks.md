@@ -54,7 +54,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingKeysTest,SlotSuggestionResolverTest`
 
 ## T5 — Entidad Booking ampliada, esquema y migración SQL Server
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/domain/BookingStatus.java` (`isActive()`, `isTerminal()`; conservar `blocksDeactivation()`).

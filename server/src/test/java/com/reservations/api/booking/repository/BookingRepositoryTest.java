@@ -15,6 +15,7 @@ import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -105,7 +106,25 @@ class BookingRepositoryTest {
     }
 
     private void persistBooking(Resource resource, Instant startAt, BookingStatus status) {
-        Booking booking = new Booking(resource, startAt, startAt.plus(Duration.ofHours(1)), status);
+        String email = "client-" + UUID.randomUUID() + "@example.com";
+        Booking booking = new Booking(
+                resource,
+                startAt,
+                startAt.plus(Duration.ofHours(1)),
+                "Client",
+                email,
+                email,
+                null,
+                null,
+                Duration.ofMinutes(5),
+                NOW);
+        if (status == BookingStatus.CONFIRMED) {
+            booking.confirm(NOW);
+        } else if (status == BookingStatus.CANCELLED) {
+            booking.cancel(NOW);
+        } else if (status == BookingStatus.EXPIRED) {
+            booking.expire(NOW);
+        }
         bookingRepository.saveAndFlush(booking);
     }
 }

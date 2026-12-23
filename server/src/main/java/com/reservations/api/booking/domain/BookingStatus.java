@@ -6,7 +6,15 @@ public enum BookingStatus {
     CANCELLED,
     EXPIRED;
 
-    public boolean blocksDeactivation() {
+    public boolean isActive() {
         return this == PENDING || this == CONFIRMED;
+    }
+
+    public boolean isTerminal() {
+        return this == CANCELLED || this == EXPIRED;
+    }
+
+    public boolean blocksDeactivation() {
+        return isActive();
     }
 }

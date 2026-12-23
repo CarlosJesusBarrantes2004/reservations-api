@@ -153,12 +153,20 @@ class ResourceDeactivationConcurrencyTest {
             if (!resource.isActive()) {
                 return false;
             }
-            Instant startAt = Instant.now().plus(1, ChronoUnit.HOURS);
+            Instant now = Instant.now();
+            Instant startAt = now.plus(1, ChronoUnit.HOURS);
+            String email = "client-" + UUID.randomUUID() + "@example.com";
             bookingRepository.saveAndFlush(new Booking(
                     resource,
                     startAt,
                     startAt.plus(1, ChronoUnit.HOURS),
-                    BookingStatus.PENDING));
+                    "Client",
+                    email,
+                    email,
+                    null,
+                    null,
+                    Duration.ofMinutes(5),
+                    now));
             return true;
         });
         return Boolean.TRUE.equals(created);
