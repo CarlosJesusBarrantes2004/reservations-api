@@ -2,6 +2,7 @@ package com.reservations.api.resource.service;
 
 import com.reservations.api.booking.domain.BookingStatus;
 import com.reservations.api.booking.repository.BookingRepository;
+import com.reservations.api.booking.service.PendingBookingExpirationService;
 import com.reservations.api.resource.api.dto.CreateResourceRequest;
 import com.reservations.api.resource.api.dto.ResourceResponse;
 import com.reservations.api.resource.api.dto.ResourceSummaryResponse;
@@ -18,6 +19,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.ArgumentCaptor;
+import org.mockito.InOrder;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 import org.springframework.dao.DataIntegrityViolationException;
@@ -34,6 +36,7 @@ import java.util.UUID;
 import static org.assertj.core.api.Assertions.assertThat;
 import static org.assertj.core.api.Assertions.assertThatThrownBy;
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.inOrder;
 import static org.mockito.Mockito.never;
 import static org.mockito.Mockito.verify;
 import static org.mockito.Mockito.verifyNoInteractions;
@@ -55,6 +58,9 @@ class ResourceServiceTest {
     @Mock
     private BookingRepository bookingRepository;
 
+    @Mock
+    private PendingBookingExpirationService pendingBookingExpirationService;
+
     private ResourceService service;
 
     @BeforeEach
@@ -62,6 +68,7 @@ class ResourceServiceTest {
         service = new ResourceService(
                 resourceRepository,
                 bookingRepository,
+                pendingBookingExpirationService,
                 new ResourceNameNormalizer(),
                 Clock.fixed(NOW, ZoneOffset.UTC));
     }
@@ -86,6 +93,7 @@ class ResourceServiceTest {
         assertThat(response.active()).isTrue();
         assertThat(response.createdAt()).isEqualTo(NOW);
         assertThat(response.schedule()).hasSize(1);
+        verifyNoInteractions(pendingBookingExpirationService);
     }
 
     @Test
@@ -197,7 +205,9 @@ class ResourceServiceTest {
         assertThat(response.updatedAt()).isEqualTo(NOW);
         assertThat(resource.isActive()).isFalse();
         verify(resourceRepository).findByIdForUpdate(RESOURCE_ID);
-        verify(bookingRepository).existsBlockingFuture(
+        InOrder inOrder = inOrder(pendingBookingExpirationService, bookingRepository);
+        inOrder.verify(pendingBookingExpirationService).expireForResource(RESOURCE_ID, NOW);
+        inOrder.verify(bookingRepository).existsBlockingFuture(
                 RESOURCE_ID, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED), NOW);
         verify(resourceRepository, never()).save(any());
         verify(resourceRepository, never()).saveAndFlush(any());
@@ -216,6 +226,10 @@ class ResourceServiceTest {
 
         assertThat(resource.isActive()).isTrue();
         assertThat(resource.getDeactivatedAt()).isNull();
+        InOrder inOrder = inOrder(pendingBookingExpirationService, bookingRepository);
+        inOrder.verify(pendingBookingExpirationService).expireForResource(RESOURCE_ID, NOW);
+        inOrder.verify(bookingRepository).existsBlockingFuture(
+                RESOURCE_ID, List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED), NOW);
         verify(resourceRepository, never()).save(any());
     }
 
@@ -229,7 +243,7 @@ class ResourceServiceTest {
 
         assertThat(response.active()).isFalse();
         assertThat(response.deactivatedAt()).isEqualTo(PAST);
-        verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(bookingRepository, pendingBookingExpirationService);
         verify(resourceRepository, never()).save(any());
     }
 
@@ -240,7 +254,7 @@ class ResourceServiceTest {
         assertThatThrownBy(() -> service.deactivate(RESOURCE_ID))
                 .isInstanceOf(ResourceNotFoundException.class);
 
-        verifyNoInteractions(bookingRepository);
+        verifyNoInteractions(bookingRepository, pendingBookingExpirationService);
     }
 
     @Test
@@ -255,6 +269,7 @@ class ResourceServiceTest {
         assertThat(response.activatedAt()).isEqualTo(NOW);
         assertThat(resource.isActive()).isTrue();
         verify(resourceRepository).findByIdForUpdate(RESOURCE_ID);
+        verifyNoInteractions(pendingBookingExpirationService);
     }
 
     @Test

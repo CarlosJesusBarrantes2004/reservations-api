@@ -129,7 +129,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingServiceTest`
 
 ## T13 — Desactivación de recursos coherente con la expiración perezosa
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/resource/service/ResourceService.java`: inyectar `PendingBookingExpirationService` y, en `deactivate`, tras el lock y si el recurso está activo, invocar `expireForResource(id, now)` antes de `existsBlockingFuture` (que ya usa `startAt > now`).

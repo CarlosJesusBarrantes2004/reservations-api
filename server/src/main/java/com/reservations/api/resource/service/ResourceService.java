@@ -2,6 +2,7 @@ package com.reservations.api.resource.service;
 
 import com.reservations.api.booking.domain.BookingStatus;
 import com.reservations.api.booking.repository.BookingRepository;
+import com.reservations.api.booking.service.PendingBookingExpirationService;
 import com.reservations.api.resource.api.dto.CreateResourceRequest;
 import com.reservations.api.resource.api.dto.ResourceMapper;
 import com.reservations.api.resource.api.dto.ResourceResponse;
@@ -34,16 +35,19 @@ public class ResourceService {
 
     private final ResourceRepository resourceRepository;
     private final BookingRepository bookingRepository;
+    private final PendingBookingExpirationService pendingBookingExpirationService;
     private final ResourceNameNormalizer nameNormalizer;
     private final Clock clock;
 
     public ResourceService(
             ResourceRepository resourceRepository,
             BookingRepository bookingRepository,
+            PendingBookingExpirationService pendingBookingExpirationService,
             ResourceNameNormalizer nameNormalizer,
             Clock clock) {
         this.resourceRepository = resourceRepository;
         this.bookingRepository = bookingRepository;
+        this.pendingBookingExpirationService = pendingBookingExpirationService;
         this.nameNormalizer = nameNormalizer;
         this.clock = clock;
     }
@@ -106,6 +110,7 @@ public class ResourceService {
         if (!resource.isActive()) {
             return ResourceMapper.toResponse(resource);
         }
+        pendingBookingExpirationService.expireForResource(id, now);
         if (bookingRepository.existsBlockingFuture(id, BLOCKING_STATUSES, now)) {
             throw new ResourceHasFutureBookingsException(id);
         }
