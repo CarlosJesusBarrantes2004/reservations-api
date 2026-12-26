@@ -1445,6 +1445,599 @@ class BookingServiceTest {
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
     }
 
+    @Test
+    void rescheduleConfirmedBookingMovesSlotAtomicallyAndPreservesIdentityAndClientData() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Instant oldEnd = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newStart = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newEnd = Instant.parse("2026-12-21T15:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "Ana@Example.COM");
+        UUID bookingId = booking.getId();
+        Instant createdAt = booking.getCreatedAt();
+        Instant confirmedAt = booking.getConfirmedAt();
+        Instant expiresAt = booking.getExpiresAt();
+        String pendingEmailKey = booking.getPendingEmailKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId))
+                .thenReturn(false);
+        when(bookingRepository.saveAndFlush(any(Booking.class)))
+                .thenAnswer(invocation -> invocation.getArgument(0));
+
+        BookingResponse response = service.reschedule(
+                bookingId, newStart, "  ana@EXAMPLE.com  ");
+
+        InOrder order = inOrder(
+                bookingRepository, resourceRepository, pendingBookingExpirationService);
+        order.verify(bookingRepository).findResourceIdById(bookingId);
+        order.verify(resourceRepository).findByIdForUpdate(resourceId);
+        order.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        order.verify(bookingRepository).findByIdForUpdate(bookingId);
+        order.verify(bookingRepository).existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId);
+        order.verify(bookingRepository).saveAndFlush(booking);
+
+        assertThat(booking.getId()).isEqualTo(bookingId);
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(newStart);
+        assertThat(booking.getEndAt()).isEqualTo(newEnd);
+        assertThat(booking.getPreviousStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getPreviousEndAt()).isEqualTo(oldEnd);
+        assertThat(booking.getReprogrammedAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isEqualTo(confirmedAt);
+        assertThat(booking.getExpiresAt()).isEqualTo(expiresAt);
+        assertThat(booking.getCreatedAt()).isEqualTo(createdAt);
+        assertThat(booking.getClientName()).isEqualTo("Ana Pérez");
+        assertThat(booking.getEmail()).isEqualTo("Ana@Example.COM");
+        assertThat(booking.getEmailNormalized()).isEqualTo("ana@example.com");
+        assertThat(booking.getPhone()).isEqualTo("+5491112345678");
+        assertThat(booking.getNote()).isEqualTo("Primera visita");
+        assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKey);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getOccupancyKey()).isEqualTo(resourceId + "|" + newStart);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getExpiredAt()).isNull();
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.id()).isEqualTo(bookingId);
+        assertThat(response.status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(response.startAt()).isEqualTo(newStart);
+        assertThat(response.endAt()).isEqualTo(newEnd);
+        assertThat(response.previousStartAt()).isEqualTo(oldStart);
+        assertThat(response.previousEndAt()).isEqualTo(oldEnd);
+        assertThat(response.reprogrammedAt()).isEqualTo(NOW);
+        verify(bookingRepository, never())
+                .findOverlappingByResource(any(), any(), any(), any());
+    }
+
+    @Test
+    void rescheduleToSameSlotIsIdempotentWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant startAt = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, startAt, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String occupancyKeyBefore = booking.getOccupancyKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.reschedule(bookingId, startAt, "ANA@EXAMPLE.COM");
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(startAt);
+        assertThat(booking.getEndAt()).isEqualTo(startAt.plus(Duration.ofHours(1)));
+        assertThat(booking.getPreviousStartAt()).isNull();
+        assertThat(booking.getPreviousEndAt()).isNull();
+        assertThat(booking.getReprogrammedAt()).isNull();
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verify(bookingRepository, never())
+                .findOverlappingByResource(any(), any(), any(), any());
+    }
+
+    @Test
+    void rescheduleRejectsOccupiedDestinationWithSuggestionWithoutModifyingOriginal() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Instant oldEnd = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newStart = Instant.parse("2026-12-21T12:00:00Z");
+        Instant newEnd = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String occupancyKeyBefore = booking.getOccupancyKey();
+        Booking occupiedAtDestination = booking(
+                resource, newStart, BookingStatus.PENDING, "otro@example.com");
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId))
+                .thenReturn(true);
+        when(bookingRepository.findOverlappingByResource(
+                resourceId,
+                ACTIVE_STATUSES,
+                Instant.parse("2026-12-21T03:00:00Z"),
+                Instant.parse("2026-12-22T03:00:00Z")))
+                .thenReturn(List.of(occupiedAtDestination, booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, newStart, "  ANA@example.COM  "))
+                .isInstanceOfSatisfying(SlotUnavailableException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.SLOT_NOT_AVAILABLE);
+                    assertThat(exception.getSuggestedSlot()).isEqualTo(new SuggestedSlot(
+                            Instant.parse("2026-12-21T14:00:00Z"),
+                            Instant.parse("2026-12-21T15:00:00Z")));
+                });
+
+        InOrder order = inOrder(bookingRepository, resourceRepository);
+        order.verify(bookingRepository).findResourceIdById(bookingId);
+        order.verify(resourceRepository).findByIdForUpdate(resourceId);
+        order.verify(bookingRepository).findByIdForUpdate(bookingId);
+        order.verify(bookingRepository).existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId);
+        order.verify(bookingRepository).findOverlappingByResource(
+                resourceId,
+                ACTIVE_STATUSES,
+                Instant.parse("2026-12-21T03:00:00Z"),
+                Instant.parse("2026-12-22T03:00:00Z"));
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getEndAt()).isEqualTo(oldEnd);
+        assertThat(booking.getPreviousStartAt()).isNull();
+        assertThat(booking.getPreviousEndAt()).isNull();
+        assertThat(booking.getReprogrammedAt()).isNull();
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsOccupiedLastSlotWithoutSuggestion() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Instant newStart = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newEnd = Instant.parse("2026-12-21T15:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Booking occupiedAtDestination = booking(
+                resource, newStart, BookingStatus.CONFIRMED, "otro@example.com");
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId))
+                .thenReturn(true);
+        when(bookingRepository.findOverlappingByResource(
+                resourceId,
+                ACTIVE_STATUSES,
+                Instant.parse("2026-12-21T03:00:00Z"),
+                Instant.parse("2026-12-22T03:00:00Z")))
+                .thenReturn(List.of(booking, occupiedAtDestination));
+
+        assertThatThrownBy(() -> service.reschedule(bookingId, newStart, "ana@example.com"))
+                .isInstanceOfSatisfying(SlotUnavailableException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.SLOT_NOT_AVAILABLE);
+                    assertThat(exception.getSuggestedSlot()).isNull();
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getPreviousStartAt()).isNull();
+        assertThat(booking.getReprogrammedAt()).isNull();
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsEmailMismatchBeforeInactiveResourceAndDoesNotModifyBooking() {
+        Resource resource = resource(false);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String occupancyKeyBefore = booking.getOccupancyKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-21T14:00:00Z"), "otro@example.com"))
+                .isInstanceOfSatisfying(BookingEmailMismatchException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.EMAIL_MISMATCH);
+                    assertThat(exception.getErrors())
+                            .extracting(violation -> violation.field())
+                            .containsExactly("email");
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleThrowsNotFoundWhenBookingDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-21T14:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(BookingNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_NOT_FOUND);
+                });
+        verifyNoInteractions(resourceRepository, pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleThrowsNotFoundWhenResourceDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        UUID resourceId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-21T14:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(ResourceNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+                });
+        verifyNoInteractions(pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsInactiveResourceBeforeStateAndSlotValidation() {
+        Resource resource = resource(false);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2027-01-25T12:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(ResourceInactiveException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_INACTIVE);
+                    assertThat(exception.getSuggestedSlot()).isNull();
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsNonConfirmedBookingStatesBeforeSlotValidation() {
+        for (BookingStatus status : List.of(
+                BookingStatus.PENDING, BookingStatus.CANCELLED, BookingStatus.EXPIRED)) {
+            Resource resource = resource(true);
+            UUID resourceId = resource.getId();
+            Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+            Booking booking = booking(resource, oldStart, status, "ana@example.com");
+            UUID bookingId = booking.getId();
+            Instant updatedAtBefore = booking.getUpdatedAt();
+            String occupancyKeyBefore = booking.getOccupancyKey();
+            when(bookingRepository.findResourceIdById(bookingId))
+                    .thenReturn(Optional.of(resourceId));
+            when(resourceRepository.findByIdForUpdate(resourceId))
+                    .thenReturn(Optional.of(resource));
+            when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+            assertThatThrownBy(() -> service.reschedule(
+                    bookingId, Instant.parse("2027-01-25T12:00:00Z"), "ana@example.com"))
+                    .isInstanceOfSatisfying(InvalidBookingStateException.class, exception -> {
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.INVALID_BOOKING_STATE);
+                    });
+
+            assertThat(booking.getStatus()).isEqualTo(status);
+            assertThat(booking.getStartAt()).isEqualTo(oldStart);
+            assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+            assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+            assertThat(booking.getReprogrammedAt()).isNull();
+        }
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsConfirmedBookingWhoseCurrentSlotAlreadyStartedWithoutChanges() {
+        for (Instant currentStart : List.of(NOW.minusSeconds(1), NOW)) {
+            Resource resource = resource(true);
+            UUID resourceId = resource.getId();
+            Booking booking = booking(
+                    resource, currentStart, BookingStatus.CONFIRMED, "ana@example.com");
+            UUID bookingId = booking.getId();
+            Instant updatedAtBefore = booking.getUpdatedAt();
+            String occupancyKeyBefore = booking.getOccupancyKey();
+            when(bookingRepository.findResourceIdById(bookingId))
+                    .thenReturn(Optional.of(resourceId));
+            when(resourceRepository.findByIdForUpdate(resourceId))
+                    .thenReturn(Optional.of(resource));
+            when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+            assertThatThrownBy(() -> service.reschedule(
+                    bookingId, Instant.parse("2026-12-21T14:00:00Z"), "ana@example.com"))
+                    .isInstanceOfSatisfying(BookingAlreadyStartedException.class, exception -> {
+                        assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                        assertThat(exception.getErrorCode())
+                                .isEqualTo(ErrorCode.BOOKING_ALREADY_STARTED);
+                    });
+
+            assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+            assertThat(booking.getStartAt()).isEqualTo(currentStart);
+            assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+            assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+            assertThat(booking.getPreviousStartAt()).isNull();
+            assertThat(booking.getReprogrammedAt()).isNull();
+        }
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsPastDestinationSlotWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-14T12:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(InvalidSlotException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_SLOT);
+                    assertThat(exception.getErrors())
+                            .extracting(violation -> violation.field())
+                            .containsExactly("startAt");
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsDestinationStartingAtNowWithoutChanges() {
+        Instant newStart = Instant.parse("2026-12-21T13:00:00Z");
+        service = serviceAt(newStart);
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T14:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(bookingId, newStart, "ana@example.com"))
+                .isInstanceOf(InvalidSlotException.class);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, newStart);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsDestinationOutsideBookingWindowWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2027-01-25T12:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(InvalidSlotException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_SLOT);
+                    assertThat(exception.getErrors())
+                            .extracting(violation -> violation.field())
+                            .containsExactly("startAt");
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsDestinationSlotFromAnotherResourceScheduleWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        Resource otherResource = new Resource(
+                "Cancha 2",
+                "cancha 2",
+                ResourceType.COURT,
+                10,
+                "Sede Norte",
+                "Otra cancha",
+                TIMEZONE,
+                60,
+                0,
+                List.of(new ScheduleWindow(
+                        DayOfWeek.TUESDAY, LocalTime.of(9, 0), LocalTime.of(12, 0))),
+                NOW.minus(Duration.ofDays(1)));
+        assertThat(otherResource.isActive()).isTrue();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-22T12:00:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(InvalidSlotException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_SLOT);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRejectsDestinationNotMatchingGeneratedSlotWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.reschedule(
+                bookingId, Instant.parse("2026-12-21T13:30:00Z"), "ana@example.com"))
+                .isInstanceOfSatisfying(InvalidSlotException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_SLOT);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(oldStart);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
+                any(), any(), any(), any(), any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleTranslatesOccupancyConstraintViolationToSlotConflictWithoutSuggestion() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Instant newStart = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newEnd = Instant.parse("2026-12-21T15:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId))
+                .thenReturn(false);
+        when(bookingRepository.saveAndFlush(any(Booking.class)))
+                .thenThrow(new DataIntegrityViolationException(
+                        "could not execute statement",
+                        new IllegalStateException(
+                                "Unique index violation: UX_BOOKINGS_OCCUPANCY_KEY")));
+
+        assertThatThrownBy(() -> service.reschedule(bookingId, newStart, "ana@example.com"))
+                .isInstanceOfSatisfying(SlotUnavailableException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.SLOT_NOT_AVAILABLE);
+                    assertThat(exception.getSuggestedSlot()).isNull();
+                });
+
+        verify(bookingRepository, never())
+                .findOverlappingByResource(any(), any(), any(), any());
+        verify(bookingRepository).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void rescheduleRethrowsUnexpectedDataIntegrityViolation() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant oldStart = Instant.parse("2026-12-21T13:00:00Z");
+        Instant newStart = Instant.parse("2026-12-21T14:00:00Z");
+        Instant newEnd = Instant.parse("2026-12-21T15:00:00Z");
+        Booking booking = booking(
+                resource, oldStart, BookingStatus.CONFIRMED, "ana@example.com");
+        UUID bookingId = booking.getId();
+        DataIntegrityViolationException unexpected =
+                new DataIntegrityViolationException("unexpected_constraint");
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+        when(bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId))
+                .thenReturn(false);
+        when(bookingRepository.saveAndFlush(any(Booking.class))).thenThrow(unexpected);
+
+        assertThatThrownBy(() -> service.reschedule(bookingId, newStart, "ana@example.com"))
+                .isSameAs(unexpected);
+    }
+
     private BookingService serviceAt(Instant instant) {
         return new BookingService(
                 resourceRepository,

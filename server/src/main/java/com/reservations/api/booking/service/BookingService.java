@@ -237,6 +237,54 @@ public class BookingService {
     }
 
     /**
+     * Atomically moves a future CONFIRMED booking to another generated future slot of the same
+     * resource. Ownership, resource state, current slot start and current status are validated
+     * before the destination slot is checked; moving to the current slot is idempotent. Database
+     * unique constraint violations are translated and propagated so the transaction rolls back
+     * leaving the original slot untouched.
+     */
+    @Transactional
+    public BookingResponse reschedule(UUID bookingId, Instant startAt, String email) {
+        Objects.requireNonNull(bookingId, "bookingId must not be null");
+        UUID resourceId = findResourceId(bookingId);
+        Instant now = clock.instant();
+        Resource resource = lockResource(resourceId);
+        pendingBookingExpirationService.expireForResource(resourceId, now);
+        Booking booking = lockBooking(bookingId);
+        requireMatchingEmail(booking, email);
+        if (!resource.isActive()) {
+            throw new ResourceInactiveException();
+        }
+        if (booking.getStatus() != BookingStatus.CONFIRMED) {
+            throw new InvalidBookingStateException();
+        }
+        if (!booking.getStartAt().isAfter(now)) {
+            throw new BookingAlreadyStartedException();
+        }
+        ZoneId zone = ZoneId.of(resource.getTimezone());
+        if (startAt == null
+                || !startAt.isAfter(now)
+                || !BookingDateRules.withinBookingWindow(startAt, now, zone)
+                || BookingSlotMatcher.match(resource, startAt).isEmpty()) {
+            throw new InvalidSlotException();
+        }
+        if (startAt.equals(booking.getStartAt())) {
+            return BookingMapper.toResponse(booking);
+        }
+        Instant endAt = startAt.plus(Duration.ofMinutes(resource.getSlotDurationMinutes()));
+        if (bookingRepository.existsOverlappingByResourceExcludingId(
+                resourceId, ACTIVE_STATUSES, startAt, endAt, bookingId)) {
+            throw new SlotUnavailableException(resolveSuggestion(resource, startAt, now));
+        }
+        booking.reschedule(startAt, endAt, now);
+        try {
+            return BookingMapper.toResponse(bookingRepository.saveAndFlush(booking));
+        } catch (DataIntegrityViolationException exception) {
+            throw translateConstraintViolation(exception);
+        }
+    }
+
+    /**
      * Lists every booking of a resource overlapping the requested local date range, ordered as
      * returned by the repository, after lazily expiring due PENDING bookings. Inactive resources
      * remain listable for audit purposes.

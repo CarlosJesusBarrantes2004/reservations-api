@@ -120,7 +120,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingServiceTest`
 
 ## T12 — BookingService: reprogramación atómica
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/service/BookingService.java`: implementar `reschedule(bookingId, startAt, email)` con lock de recurso y reserva, validación de estado `CONFIRMED` y turno no iniciado, validación del nuevo turno con `BookingSlotMatcher` y ventana de 31 días, idempotencia al mismo turno, comprobación de solapamiento excluyendo la propia reserva, sugerencia solo en destino ocupado, actualización atómica de claves/turno/historial y traducción de violación de `ux_bookings_occupancy_key` con rollback de la original.
