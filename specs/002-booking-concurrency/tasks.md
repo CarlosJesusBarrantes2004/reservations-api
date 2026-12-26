@@ -93,7 +93,7 @@
 - **Verificación:** `./mvnw test -Dtest=PendingBookingExpirationServiceTest`
 
 ## T9 — BookingService: disponibilidad y listado por recurso
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/service/BookingService.java` con constructor por inyección y locks pesimistas de recurso, y los casos de uso `availability` y `listByResource` según §3.3 del plan (reutilizando `BookingDateRules`, `SlotGenerator`, `PendingBookingExpirationService`, `SlotSuggestionResolver` cuando aplique; expiración perezosa antes de evaluar; rango en zona del recurso y turnos en UTC; disponibilidad excluye `startAt <= now` y nunca expone datos del ocupante).
