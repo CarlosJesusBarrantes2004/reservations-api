@@ -138,7 +138,7 @@
 - **Verificación:** `./mvnw test -Dtest=ResourceServiceTest,ResourceApiIntegrationTest`
 
 ## T14 — Controlador de reservas y endpoints REST
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/api/BookingController.java` con los 6 endpoints de §5.1 (`GET /resources/{id}/availability`, `POST /bookings` con `Location`, `POST /bookings/{id}/confirm`, `POST /bookings/{id}/cancel`, `POST /bookings/{id}/reschedule`, `GET /resources/{id}/bookings`), delegando en `BookingService` y sin lógica de negocio.
