@@ -7,9 +7,14 @@ import com.reservations.api.booking.api.dto.CreateBookingRequest;
 import com.reservations.api.booking.api.dto.SlotAvailabilityResponse;
 import com.reservations.api.booking.config.BookingProperties;
 import com.reservations.api.booking.domain.Booking;
+import com.reservations.api.booking.domain.BookingAlreadyStartedException;
 import com.reservations.api.booking.domain.BookingDateRules;
+import com.reservations.api.booking.domain.BookingEmailMismatchException;
+import com.reservations.api.booking.domain.BookingExpiredException;
+import com.reservations.api.booking.domain.BookingNotFoundException;
 import com.reservations.api.booking.domain.BookingSlotMatcher;
 import com.reservations.api.booking.domain.BookingStatus;
+import com.reservations.api.booking.domain.InvalidBookingStateException;
 import com.reservations.api.booking.domain.InvalidSlotException;
 import com.reservations.api.booking.domain.PendingBookingLimitExceededException;
 import com.reservations.api.booking.domain.ResourceInactiveException;
@@ -165,6 +170,73 @@ public class BookingService {
     }
 
     /**
+     * Confirms a PENDING booking owned by the given email, enforcing the resource/booking lock
+     * order and lazy expiration before validating ownership, resource state and current status.
+     * Confirming an already CONFIRMED booking is idempotent; expired or already started PENDING
+     * bookings are guaranteed to be persisted as EXPIRED before returning a conflict.
+     */
+    @Transactional
+    public BookingResponse confirm(UUID bookingId, String email) {
+        Objects.requireNonNull(bookingId, "bookingId must not be null");
+        UUID resourceId = findResourceId(bookingId);
+        Instant now = clock.instant();
+        Resource resource = lockResource(resourceId);
+        pendingBookingExpirationService.expireForResource(resourceId, now);
+        Booking booking = lockBooking(bookingId);
+        requireMatchingEmail(booking, email);
+        if (!resource.isActive()) {
+            throw new ResourceInactiveException();
+        }
+        return switch (booking.getStatus()) {
+            case CONFIRMED -> BookingMapper.toResponse(booking);
+            case CANCELLED -> throw new InvalidBookingStateException();
+            case EXPIRED -> throw new BookingExpiredException();
+            case PENDING -> {
+                if (isExpiredOrStarted(booking, now)) {
+                    expireAndThrow(booking, now);
+                }
+                booking.confirm(now);
+                yield BookingMapper.toResponse(booking);
+            }
+        };
+    }
+
+    /**
+     * Cancels a PENDING or CONFIRMED booking owned by the given email. Inactive resources do not
+     * block cancellation; cancelling an already CANCELLED booking is idempotent. Already started
+     * CONFIRMED bookings and expired/started PENDING bookings are rejected, persisting EXPIRED
+     * for the latter when lazy expiration has not already done so.
+     */
+    @Transactional
+    public BookingResponse cancel(UUID bookingId, String email) {
+        Objects.requireNonNull(bookingId, "bookingId must not be null");
+        UUID resourceId = findResourceId(bookingId);
+        Instant now = clock.instant();
+        lockResource(resourceId);
+        pendingBookingExpirationService.expireForResource(resourceId, now);
+        Booking booking = lockBooking(bookingId);
+        requireMatchingEmail(booking, email);
+        return switch (booking.getStatus()) {
+            case CANCELLED -> BookingMapper.toResponse(booking);
+            case EXPIRED -> throw new BookingExpiredException();
+            case PENDING -> {
+                if (isExpiredOrStarted(booking, now)) {
+                    expireAndThrow(booking, now);
+                }
+                booking.cancel(now);
+                yield BookingMapper.toResponse(booking);
+            }
+            case CONFIRMED -> {
+                if (!booking.getStartAt().isAfter(now)) {
+                    throw new BookingAlreadyStartedException();
+                }
+                booking.cancel(now);
+                yield BookingMapper.toResponse(booking);
+            }
+        };
+    }
+
+    /**
      * Lists every booking of a resource overlapping the requested local date range, ordered as
      * returned by the repository, after lazily expiring due PENDING bookings. Inactive resources
      * remain listable for audit purposes.
@@ -191,6 +263,33 @@ public class BookingService {
     private Resource lockResource(UUID resourceId) {
         return resourceRepository.findByIdForUpdate(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(resourceId));
+    }
+
+    private UUID findResourceId(UUID bookingId) {
+        return bookingRepository.findResourceIdById(bookingId)
+                .orElseThrow(() -> new BookingNotFoundException(bookingId));
+    }
+
+    private Booking lockBooking(UUID bookingId) {
+        return bookingRepository.findByIdForUpdate(bookingId)
+                .orElseThrow(() -> new BookingNotFoundException(bookingId));
+    }
+
+    private void requireMatchingEmail(Booking booking, String email) {
+        String emailNormalized = emailNormalizer.normalize(email);
+        if (!booking.getEmailNormalized().equals(emailNormalized)) {
+            throw new BookingEmailMismatchException();
+        }
+    }
+
+    private static boolean isExpiredOrStarted(Booking booking, Instant now) {
+        return !booking.getExpiresAt().isAfter(now) || !booking.getStartAt().isAfter(now);
+    }
+
+    private void expireAndThrow(Booking booking, Instant now) {
+        booking.expire(now);
+        bookingRepository.saveAndFlush(booking);
+        throw new BookingExpiredException();
     }
 
     private SuggestedSlot resolveSuggestion(Resource resource, Instant startAt, Instant now) {

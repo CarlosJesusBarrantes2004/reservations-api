@@ -111,7 +111,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingServiceTest`
 
 ## T11 — BookingService: confirmación y cancelación
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/service/BookingService.java`: implementar `confirm(bookingId, email)` y `cancel(bookingId, email)` según §3.3 (proyección `findResourceIdById` antes de expirar, lock recurso → lock reserva, email normalizado, precedencia de errores, expiración perezosa, idempotencia de `CONFIRMED`/`CANCELLED`, rechazo de vencido/turno iniciado, cancelación permitida con recurso inactivo, persistencia de `EXPIRED` en confirmación vencida).

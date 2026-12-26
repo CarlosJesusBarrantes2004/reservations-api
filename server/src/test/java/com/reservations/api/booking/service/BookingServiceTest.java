@@ -7,7 +7,12 @@ import com.reservations.api.booking.api.dto.CreateBookingRequest;
 import com.reservations.api.booking.api.dto.SlotAvailabilityResponse;
 import com.reservations.api.booking.config.BookingProperties;
 import com.reservations.api.booking.domain.Booking;
+import com.reservations.api.booking.domain.BookingAlreadyStartedException;
+import com.reservations.api.booking.domain.BookingEmailMismatchException;
+import com.reservations.api.booking.domain.BookingExpiredException;
+import com.reservations.api.booking.domain.BookingNotFoundException;
 import com.reservations.api.booking.domain.BookingStatus;
+import com.reservations.api.booking.domain.InvalidBookingStateException;
 import com.reservations.api.booking.domain.InvalidDateRangeException;
 import com.reservations.api.booking.domain.InvalidSlotException;
 import com.reservations.api.booking.domain.PendingBookingLimitExceededException;
@@ -824,6 +829,622 @@ class BookingServiceTest {
                 .isSameAs(unexpected);
     }
 
+    @Test
+    void confirmPendingBookingMarksItConfirmedIdempotentlyAndPreservesSlotAndClientData() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant startAt = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource,
+                startAt,
+                BookingStatus.PENDING,
+                "Ana@Example.COM",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        Instant originalExpiresAt = booking.getExpiresAt();
+        String originalOccupancyKey = booking.getOccupancyKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.confirm(bookingId, "  ana@EXAMPLE.com  ");
+
+        InOrder inOrder = inOrder(
+                bookingRepository, resourceRepository, pendingBookingExpirationService);
+        inOrder.verify(bookingRepository).findResourceIdById(bookingId);
+        inOrder.verify(resourceRepository).findByIdForUpdate(resourceId);
+        inOrder.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        inOrder.verify(bookingRepository).findByIdForUpdate(bookingId);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getConfirmedAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getStartAt()).isEqualTo(startAt);
+        assertThat(booking.getEndAt()).isEqualTo(startAt.plus(Duration.ofHours(1)));
+        assertThat(booking.getClientName()).isEqualTo("Ana Pérez");
+        assertThat(booking.getEmail()).isEqualTo("Ana@Example.COM");
+        assertThat(booking.getEmailNormalized()).isEqualTo("ana@example.com");
+        assertThat(booking.getPhone()).isEqualTo("+5491112345678");
+        assertThat(booking.getNote()).isEqualTo("Primera visita");
+        assertThat(booking.getExpiresAt()).isEqualTo(originalExpiresAt);
+        assertThat(booking.getOccupancyKey()).isEqualTo(originalOccupancyKey);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getExpiredAt()).isNull();
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.id()).isEqualTo(bookingId);
+        assertThat(response.status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(response.confirmedAt()).isEqualTo(NOW);
+        assertThat(response.startAt()).isEqualTo(startAt);
+    }
+
+    @Test
+    void confirmAlreadyConfirmedBookingIsIdempotentWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CONFIRMED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant confirmedAtBefore = booking.getConfirmedAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String pendingEmailKeyBefore = booking.getPendingEmailKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.confirm(bookingId, "ANA@EXAMPLE.COM");
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.status()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getConfirmedAt()).isEqualTo(confirmedAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmRejectsEmailMismatchBeforeInactiveResourceAndDoesNotModifyBooking() {
+        Resource resource = resource(false);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String pendingEmailKeyBefore = booking.getPendingEmailKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "otro@example.com"))
+                .isInstanceOfSatisfying(BookingEmailMismatchException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.EMAIL_MISMATCH);
+                    assertThat(exception.getErrors())
+                            .extracting(violation -> violation.field())
+                            .containsExactly("email");
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmThrowsNotFoundWhenBookingDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_NOT_FOUND);
+                });
+        verifyNoInteractions(resourceRepository, pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmThrowsNotFoundWhenResourceDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        UUID resourceId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(ResourceNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+                });
+        verifyNoInteractions(pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmThrowsConflictWhenResourceIsInactiveBeforeCheckingConfirmedIdempotency() {
+        Resource resource = resource(false);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CONFIRMED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant confirmedAtBefore = booking.getConfirmedAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(ResourceInactiveException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_INACTIVE);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getConfirmedAt()).isEqualTo(confirmedAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmRejectsCancelledBookingWithInvalidStateWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CANCELLED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant cancelledAtBefore = booking.getCancelledAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(InvalidBookingStateException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.INVALID_BOOKING_STATE);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(cancelledAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getConfirmedAt()).isNull();
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmRejectsExpiredBookingWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.EXPIRED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant expiredAtBefore = booking.getExpiredAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingExpiredException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_EXPIRED);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(expiredAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getConfirmedAt()).isNull();
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void confirmPersistsExpiredAndRejectsPendingBookingWhoseExpirationEqualsNow() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(5)));
+        UUID bookingId = booking.getId();
+        assertThat(booking.getExpiresAt()).isEqualTo(NOW);
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingExpiredException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_EXPIRED);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        verify(bookingRepository).saveAndFlush(booking);
+    }
+
+    @Test
+    void confirmPersistsExpiredAndRejectsPendingBookingWhoseSlotStartsAtNow() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                NOW,
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.confirm(bookingId, "ana@example.com"))
+                .isInstanceOf(BookingExpiredException.class);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        verify(bookingRepository).saveAndFlush(booking);
+    }
+
+    @Test
+    void cancelPendingBookingMarksItCancelledAndReleasesKeys() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Instant startAt = Instant.parse("2026-12-21T13:00:00Z");
+        Booking booking = booking(
+                resource,
+                startAt,
+                BookingStatus.PENDING,
+                "Ana@Example.COM",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        Instant originalExpiresAt = booking.getExpiresAt();
+        Instant originalCreatedAt = booking.getCreatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.cancel(bookingId, "  ana@EXAMPLE.com  ");
+
+        InOrder inOrder = inOrder(
+                bookingRepository, resourceRepository, pendingBookingExpirationService);
+        inOrder.verify(bookingRepository).findResourceIdById(bookingId);
+        inOrder.verify(resourceRepository).findByIdForUpdate(resourceId);
+        inOrder.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        inOrder.verify(bookingRepository).findByIdForUpdate(bookingId);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getStartAt()).isEqualTo(startAt);
+        assertThat(booking.getEndAt()).isEqualTo(startAt.plus(Duration.ofHours(1)));
+        assertThat(booking.getClientName()).isEqualTo("Ana Pérez");
+        assertThat(booking.getEmail()).isEqualTo("Ana@Example.COM");
+        assertThat(booking.getEmailNormalized()).isEqualTo("ana@example.com");
+        assertThat(booking.getExpiresAt()).isEqualTo(originalExpiresAt);
+        assertThat(booking.getCreatedAt()).isEqualTo(originalCreatedAt);
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getExpiredAt()).isNull();
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.id()).isEqualTo(bookingId);
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(response.cancelledAt()).isEqualTo(NOW);
+    }
+
+    @Test
+    void cancelConfirmedBookingMarksItCancelledAndKeepsConfirmationTimestamp() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CONFIRMED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant confirmedAtBefore = booking.getConfirmedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.cancel(bookingId, "ana@example.com");
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isEqualTo(confirmedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+    }
+
+    @Test
+    void cancelAllowsInactiveResource() {
+        Resource resource = resource(false);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.cancel(bookingId, "ana@example.com");
+
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(NOW);
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+    }
+
+    @Test
+    void cancelAlreadyCancelledBookingIsIdempotentWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CANCELLED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant cancelledAtBefore = booking.getCancelledAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        BookingResponse response = service.cancel(bookingId, "ANA@EXAMPLE.COM");
+
+        assertThat(response).isEqualTo(BookingMapper.toResponse(booking));
+        assertThat(response.status()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(cancelledAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelRejectsExpiredBookingWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.EXPIRED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant expiredAtBefore = booking.getExpiredAt();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingExpiredException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_EXPIRED);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(expiredAtBefore);
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getCancelledAt()).isNull();
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelPersistsExpiredAndRejectsPendingBookingWhoseExpirationEqualsNow() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(5)));
+        UUID bookingId = booking.getId();
+        assertThat(booking.getExpiresAt()).isEqualTo(NOW);
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingExpiredException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_EXPIRED);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        verify(bookingRepository).saveAndFlush(booking);
+    }
+
+    @Test
+    void cancelPersistsExpiredAndRejectsPendingBookingWhoseSlotStartsAtNow() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                NOW,
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOf(BookingExpiredException.class);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        verify(bookingRepository).saveAndFlush(booking);
+    }
+
+    @Test
+    void cancelRejectsConfirmedBookingWhoseSlotStartedWithoutChanges() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                NOW,
+                BookingStatus.CONFIRMED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String occupancyKeyBefore = booking.getOccupancyKey();
+        String pendingEmailKeyBefore = booking.getPendingEmailKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingAlreadyStartedException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.CONFLICT);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_ALREADY_STARTED);
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+        assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelRejectsEmailMismatchWithoutModifyingPendingBooking() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.PENDING,
+                "ana@example.com",
+                NOW.minus(Duration.ofMinutes(1)));
+        UUID bookingId = booking.getId();
+        Instant updatedAtBefore = booking.getUpdatedAt();
+        String occupancyKeyBefore = booking.getOccupancyKey();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "otro@example.com"))
+                .isInstanceOfSatisfying(BookingEmailMismatchException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.BAD_REQUEST);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.EMAIL_MISMATCH);
+                    assertThat(exception.getErrors())
+                            .extracting(violation -> violation.field())
+                            .containsExactly("email");
+                });
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
+        assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
+        verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelChecksEmailBeforeIdempotentCancelledState() {
+        Resource resource = resource(true);
+        UUID resourceId = resource.getId();
+        Booking booking = booking(
+                resource,
+                Instant.parse("2026-12-21T13:00:00Z"),
+                BookingStatus.CANCELLED,
+                "ana@example.com");
+        UUID bookingId = booking.getId();
+        Instant cancelledAtBefore = booking.getCancelledAt();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.of(resource));
+        when(bookingRepository.findByIdForUpdate(bookingId)).thenReturn(Optional.of(booking));
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "otro@example.com"))
+                .isInstanceOf(BookingEmailMismatchException.class);
+
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
+        assertThat(booking.getCancelledAt()).isEqualTo(cancelledAtBefore);
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelThrowsNotFoundWhenBookingDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(BookingNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.BOOKING_NOT_FOUND);
+                });
+        verifyNoInteractions(resourceRepository, pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
+    @Test
+    void cancelThrowsNotFoundWhenResourceDoesNotExist() {
+        UUID bookingId = UUID.randomUUID();
+        UUID resourceId = UUID.randomUUID();
+        when(bookingRepository.findResourceIdById(bookingId)).thenReturn(Optional.of(resourceId));
+        when(resourceRepository.findByIdForUpdate(resourceId)).thenReturn(Optional.empty());
+
+        assertThatThrownBy(() -> service.cancel(bookingId, "ana@example.com"))
+                .isInstanceOfSatisfying(ResourceNotFoundException.class, exception -> {
+                    assertThat(exception.getStatus()).isEqualTo(HttpStatus.NOT_FOUND);
+                    assertThat(exception.getErrorCode()).isEqualTo(ErrorCode.RESOURCE_NOT_FOUND);
+                });
+        verifyNoInteractions(pendingBookingExpirationService);
+        verify(bookingRepository, never()).findByIdForUpdate(any());
+        verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+    }
+
     private BookingService serviceAt(Instant instant) {
         return new BookingService(
                 resourceRepository,
@@ -873,7 +1494,20 @@ class BookingServiceTest {
             Instant startAt,
             BookingStatus status,
             String email) {
-        Instant createdAt = NOW.minus(Duration.ofMinutes(10));
+        return booking(
+                resource,
+                startAt,
+                status,
+                email,
+                NOW.minus(Duration.ofMinutes(10)));
+    }
+
+    private static Booking booking(
+            Resource resource,
+            Instant startAt,
+            BookingStatus status,
+            String email,
+            Instant createdAt) {
         Booking booking = new Booking(
                 resource,
                 startAt,
