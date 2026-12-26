@@ -102,7 +102,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingServiceTest`
 
 ## T10 — BookingService: creación de bloqueo y sugerencia de turno
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/service/BookingService.java`: implementar `create(CreateBookingRequest)` con validación de turno (`BookingSlotMatcher`), ventana de 31 días, expiración por recurso y email, precedencia turno ocupado antes que límite por email, cálculo de sugerencia solo en conflicto por turno ocupado, `expiresAt = min(now + pendingExpiration, startAt)`, `saveAndFlush` y traducción de `DataIntegrityViolationException` por nombre de constraint (`ux_bookings_pending_email_key` → 409 límite; `ux_bookings_occupancy_key` → 409 turno sin sugerencia).

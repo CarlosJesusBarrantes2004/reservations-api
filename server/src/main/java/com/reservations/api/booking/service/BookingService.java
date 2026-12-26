@@ -3,17 +3,26 @@ package com.reservations.api.booking.service;
 import com.reservations.api.booking.api.dto.AvailabilityResponse;
 import com.reservations.api.booking.api.dto.BookingMapper;
 import com.reservations.api.booking.api.dto.BookingResponse;
+import com.reservations.api.booking.api.dto.CreateBookingRequest;
 import com.reservations.api.booking.api.dto.SlotAvailabilityResponse;
+import com.reservations.api.booking.config.BookingProperties;
 import com.reservations.api.booking.domain.Booking;
 import com.reservations.api.booking.domain.BookingDateRules;
+import com.reservations.api.booking.domain.BookingSlotMatcher;
 import com.reservations.api.booking.domain.BookingStatus;
+import com.reservations.api.booking.domain.InvalidSlotException;
+import com.reservations.api.booking.domain.PendingBookingLimitExceededException;
 import com.reservations.api.booking.domain.ResourceInactiveException;
+import com.reservations.api.booking.domain.SlotSuggestionResolver;
+import com.reservations.api.booking.domain.SlotUnavailableException;
 import com.reservations.api.booking.repository.BookingRepository;
 import com.reservations.api.resource.domain.Resource;
 import com.reservations.api.resource.domain.ResourceNotFoundException;
 import com.reservations.api.resource.domain.Slot;
 import com.reservations.api.resource.domain.SlotGenerator;
 import com.reservations.api.resource.repository.ResourceRepository;
+import com.reservations.api.shared.error.SuggestedSlot;
+import org.springframework.dao.DataIntegrityViolationException;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
@@ -24,6 +33,7 @@ import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Locale;
 import java.util.Objects;
 import java.util.UUID;
 
@@ -38,16 +48,22 @@ public class BookingService {
     private final ResourceRepository resourceRepository;
     private final BookingRepository bookingRepository;
     private final PendingBookingExpirationService pendingBookingExpirationService;
+    private final BookingEmailNormalizer emailNormalizer;
+    private final BookingProperties bookingProperties;
     private final Clock clock;
 
     public BookingService(
             ResourceRepository resourceRepository,
             BookingRepository bookingRepository,
             PendingBookingExpirationService pendingBookingExpirationService,
+            BookingEmailNormalizer emailNormalizer,
+            BookingProperties bookingProperties,
             Clock clock) {
         this.resourceRepository = resourceRepository;
         this.bookingRepository = bookingRepository;
         this.pendingBookingExpirationService = pendingBookingExpirationService;
+        this.emailNormalizer = emailNormalizer;
+        this.bookingProperties = bookingProperties;
         this.clock = clock;
     }
 
@@ -92,6 +108,63 @@ public class BookingService {
     }
 
     /**
+     * Creates a time-limited PENDING booking for a generated future slot of an active resource.
+     * The slot is validated against the resource grid and 31-day window before lazy expiration
+     * runs, occupied slots take precedence over the pending-booking-per-email limit, and database
+     * unique constraint violations are translated to their domain conflicts.
+     */
+    @Transactional
+    public BookingResponse create(CreateBookingRequest request) {
+        Objects.requireNonNull(request, "request must not be null");
+        Instant now = clock.instant();
+        String emailNormalized = emailNormalizer.normalize(request.email());
+        Resource resource = lockResource(request.resourceId());
+        if (!resource.isActive()) {
+            throw new ResourceInactiveException();
+        }
+
+        Instant startAt = request.startAt();
+        ZoneId zone = ZoneId.of(resource.getTimezone());
+        if (startAt == null
+                || !startAt.isAfter(now)
+                || !BookingDateRules.withinBookingWindow(startAt, now, zone)
+                || BookingSlotMatcher.match(resource, startAt).isEmpty()) {
+            throw new InvalidSlotException();
+        }
+        Instant endAt = startAt.plus(Duration.ofMinutes(resource.getSlotDurationMinutes()));
+
+        UUID resourceId = resource.getId();
+        pendingBookingExpirationService.expireForResource(resourceId, now);
+        pendingBookingExpirationService.expireForEmail(emailNormalized, now);
+
+        if (bookingRepository.existsOverlappingByResource(
+                resourceId, ACTIVE_STATUSES, startAt, endAt)) {
+            throw new SlotUnavailableException(resolveSuggestion(resource, startAt, now));
+        }
+        if (bookingRepository.existsByEmailNormalizedAndStatus(
+                emailNormalized, BookingStatus.PENDING)) {
+            throw new PendingBookingLimitExceededException();
+        }
+
+        Booking booking = new Booking(
+                resource,
+                startAt,
+                endAt,
+                request.clientName(),
+                request.email(),
+                emailNormalized,
+                request.phone(),
+                request.note(),
+                bookingProperties.pendingExpiration(),
+                now);
+        try {
+            return BookingMapper.toResponse(bookingRepository.saveAndFlush(booking));
+        } catch (DataIntegrityViolationException exception) {
+            throw translateConstraintViolation(exception);
+        }
+    }
+
+    /**
      * Lists every booking of a resource overlapping the requested local date range, ordered as
      * returned by the repository, after lazily expiring due PENDING bookings. Inactive resources
      * remain listable for audit purposes.
@@ -118,6 +191,43 @@ public class BookingService {
     private Resource lockResource(UUID resourceId) {
         return resourceRepository.findByIdForUpdate(resourceId)
                 .orElseThrow(() -> new ResourceNotFoundException(resourceId));
+    }
+
+    private SuggestedSlot resolveSuggestion(Resource resource, Instant startAt, Instant now) {
+        ZoneId zone = ZoneId.of(resource.getTimezone());
+        LocalDate localDate = startAt.atZone(zone).toLocalDate();
+        List<Slot> occupied = bookingRepository.findOverlappingByResource(
+                        resource.getId(),
+                        ACTIVE_STATUSES,
+                        localDate.atStartOfDay(zone).toInstant(),
+                        localDate.plusDays(1).atStartOfDay(zone).toInstant())
+                .stream()
+                .map(booking -> new Slot(booking.getStartAt(), booking.getEndAt()))
+                .toList();
+        return SlotSuggestionResolver.resolve(resource, startAt, now, occupied).orElse(null);
+    }
+
+    private static RuntimeException translateConstraintViolation(DataIntegrityViolationException exception) {
+        if (mentionsConstraint(exception, "ux_bookings_pending_email_key")) {
+            return new PendingBookingLimitExceededException();
+        }
+        if (mentionsConstraint(exception, "ux_bookings_occupancy_key")) {
+            return new SlotUnavailableException();
+        }
+        return exception;
+    }
+
+    private static boolean mentionsConstraint(Throwable exception, String constraintName) {
+        String expected = constraintName.toLowerCase(Locale.ROOT);
+        Throwable current = exception;
+        while (current != null) {
+            String message = current.getMessage();
+            if (message != null && message.toLowerCase(Locale.ROOT).contains(expected)) {
+                return true;
+            }
+            current = current.getCause();
+        }
+        return false;
     }
 
     private static boolean overlaps(Slot slot, Booking booking) {
