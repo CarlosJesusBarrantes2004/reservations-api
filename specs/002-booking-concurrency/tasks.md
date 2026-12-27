@@ -188,7 +188,7 @@
 - **Verificación:** `./mvnw test -Dtest=ResourceDeactivationConcurrencyTest`
 
 ## T20 — Prueba de rendimiento con 1.000 reservas
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/service/BookingPerformanceTest.java` (`@Tag("performance")`, `@SpringBootTest`): siembra 1.000 reservas en un rango de 31 días, ejecuta tras calentamiento `availability` y `listByResource`, verifica consultas por rango sin N+1 y respuesta < 500 ms en el entorno local; si el umbral es sensible al ruido de CI, documentar la medición y dejar la prueba no bloqueante según §8.7 del plan.
