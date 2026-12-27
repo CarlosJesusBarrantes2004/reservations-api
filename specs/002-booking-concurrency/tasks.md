@@ -199,12 +199,12 @@
 
 Ejecutar y marcar antes de cerrar la spec 002:
 
-- [ ] Suite completa del backend en verde: `cd server && ./mvnw test` (sin tests rojos ni omitidos inesperados).
-- [ ] Revisión contra `docs/constitution.md`: fechas en UTC (`Instant`), colisiones siempre `409 Conflict`, operaciones críticas con `@Transactional` + bloqueo pesimista/`@Version` + restricción única en BD, DTOs `record` con `@Valid`, entidades JPA nunca expuestas, errores con formato único sin datos del ocupante, reservas nunca eliminadas físicamente, sin secretos ni `System.out.println`.
-- [ ] `client/` intacto: sin archivos modificados ni nuevos (`git status`/`git diff --name-only -- client` vacío).
-- [ ] Sin dependencias nuevas en `server/pom.xml` ni en `client/package.json`.
-- [ ] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones de claves únicas/expiración perezosa/configuración y aprendizajes (H2/REQUIRES_NEW/relojes de test).
-- [ ] Cobertura verificada contra `spec.md`: RF-1 a RF-12 y RNF-1 a RNF-11 implementados y probados; casos límite y criterios de finalización revisados.
-- [ ] `sqlserver-migration.sql` revisado como migración manual para BD existente (no ejecutado por la app) y sin archivos fuera de la spec activa.
-- [ ] Commits por tarea en Conventional Commits en inglés, con `git add` solo de archivos de la tarea; sin `git push`.
-- [ ] `specs/002-booking-concurrency/tasks.md` marcado/actualizado con el estado de las tareas completadas.
+- [x] Suite completa del backend en verde: `cd server && ./mvnw test` (sin tests rojos ni omitidos inesperados).
+- [x] Revisión contra `docs/constitution.md`: fechas en UTC (`Instant`), colisiones siempre `409 Conflict`, operaciones críticas con `@Transactional` + bloqueo pesimista/`@Version` + restricción única en BD, DTOs `record` con `@Valid`, entidades JPA nunca expuestas, errores con formato único sin datos del ocupante, reservas nunca eliminadas físicamente, sin secretos ni `System.out.println`.
+- [x] `client/` intacto: sin archivos modificados ni nuevos (`git status`/`git diff --name-only -- client` vacío).
+- [x] Sin dependencias nuevas en `server/pom.xml` ni en `client/package.json`.
+- [x] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones de claves únicas/expiración perezosa/configuración y aprendizajes (H2/REQUIRES_NEW/relojes de test).
+- [x] Cobertura verificada contra `spec.md`: RF-1 a RF-12 y RNF-1 a RNF-11 implementados y probados; casos límite y criterios de finalización revisados.
+- [x] `sqlserver-migration.sql` revisado como migración manual para BD existente (no ejecutado por la app) y sin archivos fuera de la spec activa.
+- [x] Commits por tarea en Conventional Commits en inglés, con `git add` solo de archivos de la tarea; sin `git push`.
+- [x] `specs/002-booking-concurrency/tasks.md` marcado/actualizado con el estado de las tareas completadas.
