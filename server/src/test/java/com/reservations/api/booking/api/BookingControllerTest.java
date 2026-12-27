@@ -1,11 +1,13 @@
 package com.reservations.api.booking.api;
 
 import com.reservations.api.booking.api.dto.AvailabilityResponse;
+import com.reservations.api.booking.api.dto.BookingEventResponse;
 import com.reservations.api.booking.api.dto.BookingResponse;
 import com.reservations.api.booking.api.dto.CreateBookingRequest;
 import com.reservations.api.booking.api.dto.SlotAvailabilityResponse;
 import com.reservations.api.booking.domain.BookingAlreadyStartedException;
 import com.reservations.api.booking.domain.BookingEmailMismatchException;
+import com.reservations.api.booking.domain.BookingEventType;
 import com.reservations.api.booking.domain.BookingExpiredException;
 import com.reservations.api.booking.domain.BookingNotFoundException;
 import com.reservations.api.booking.domain.BookingStatus;
@@ -15,6 +17,7 @@ import com.reservations.api.booking.domain.InvalidSlotException;
 import com.reservations.api.booking.domain.PendingBookingLimitExceededException;
 import com.reservations.api.booking.domain.ResourceInactiveException;
 import com.reservations.api.booking.domain.SlotUnavailableException;
+import com.reservations.api.booking.service.BookingHistoryService;
 import com.reservations.api.booking.service.BookingService;
 import com.reservations.api.resource.domain.ResourceNotFoundException;
 import com.reservations.api.shared.config.TimeConfig;
@@ -81,6 +84,9 @@ class BookingControllerTest {
 
     @MockitoBean
     private BookingService bookingService;
+
+    @MockitoBean
+    private BookingHistoryService bookingHistoryService;
 
     @Test
     void availabilityReturns200WithExactShapeAndNoOccupantData() throws Exception {
@@ -787,6 +793,157 @@ class BookingControllerTest {
     }
 
     @Test
+    void getBookingReturns200WithExactBookingShape() throws Exception {
+        when(bookingHistoryService.getBooking(BOOKING_ID)).thenReturn(bookingResponse());
+
+        mockMvc.perform(get("/api/v1/bookings/{bookingId}", BOOKING_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", aMapWithSize(16)))
+                .andExpect(jsonPath("$.id").value(BOOKING_ID.toString()))
+                .andExpect(jsonPath("$.startAt").value("2026-12-21T13:00:00Z"))
+                .andExpect(jsonPath("$.endAt").value("2026-12-21T14:00:00Z"))
+                .andExpect(jsonPath("$.status").value("CONFIRMED"))
+                .andExpect(jsonPath("$.clientName").value("Ana Pérez"))
+                .andExpect(jsonPath("$.email").value("Ana@Example.COM"))
+                .andExpect(jsonPath("$.phone").value("+5491112345678"))
+                .andExpect(jsonPath("$.note").value("Primera visita"))
+                .andExpect(jsonPath("$.expiresAt").value("2026-12-19T12:05:00Z"))
+                .andExpect(jsonPath("$.expiredAt").value("2026-12-19T12:06:00Z"))
+                .andExpect(jsonPath("$.createdAt").value("2026-12-19T12:00:00Z"))
+                .andExpect(jsonPath("$.confirmedAt").value("2026-12-19T12:02:00Z"))
+                .andExpect(jsonPath("$.cancelledAt").value("2026-12-20T10:00:00Z"))
+                .andExpect(jsonPath("$.reprogrammedAt").value("2026-12-20T11:00:00Z"))
+                .andExpect(jsonPath("$.previousStartAt").value("2026-12-21T12:00:00Z"))
+                .andExpect(jsonPath("$.previousEndAt").value("2026-12-21T13:00:00Z"))
+                .andExpect(jsonPath("$.updatedAt").doesNotExist())
+                .andExpect(jsonPath("$.resourceId").doesNotExist());
+
+        verify(bookingHistoryService).getBooking(BOOKING_ID);
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
+    void getBookingHistoryReturns200WithExactEventShapeAndNoPersonalData() throws Exception {
+        List<BookingEventResponse> history = List.of(
+                new BookingEventResponse(
+                        BookingEventType.CREATED,
+                        CREATED_AT,
+                        null,
+                        BookingStatus.PENDING,
+                        START_AT,
+                        END_AT,
+                        null,
+                        null),
+                new BookingEventResponse(
+                        BookingEventType.CONFIRMED,
+                        CONFIRMED_AT,
+                        BookingStatus.PENDING,
+                        BookingStatus.CONFIRMED,
+                        START_AT,
+                        END_AT,
+                        null,
+                        null),
+                new BookingEventResponse(
+                        BookingEventType.RESCHEDULED,
+                        REPROGRAMMED_AT,
+                        BookingStatus.CONFIRMED,
+                        BookingStatus.CONFIRMED,
+                        START_AT,
+                        END_AT,
+                        PREVIOUS_START_AT,
+                        PREVIOUS_END_AT));
+        when(bookingHistoryService.getHistory(BOOKING_ID)).thenReturn(history);
+
+        mockMvc.perform(get("/api/v1/bookings/{bookingId}/history", BOOKING_ID))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$", hasSize(3)))
+                .andExpect(jsonPath("$[0]", aMapWithSize(8)))
+                .andExpect(jsonPath("$[0].eventType").value("CREATED"))
+                .andExpect(jsonPath("$[0].occurredAt").value("2026-12-19T12:00:00Z"))
+                .andExpect(jsonPath("$[0].fromStatus").value(nullValue()))
+                .andExpect(jsonPath("$[0].toStatus").value("PENDING"))
+                .andExpect(jsonPath("$[0].startAt").value("2026-12-21T13:00:00Z"))
+                .andExpect(jsonPath("$[0].endAt").value("2026-12-21T14:00:00Z"))
+                .andExpect(jsonPath("$[0].previousStartAt").value(nullValue()))
+                .andExpect(jsonPath("$[0].previousEndAt").value(nullValue()))
+                .andExpect(jsonPath("$[1].eventType").value("CONFIRMED"))
+                .andExpect(jsonPath("$[1].fromStatus").value("PENDING"))
+                .andExpect(jsonPath("$[1].toStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$[2].eventType").value("RESCHEDULED"))
+                .andExpect(jsonPath("$[2].fromStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$[2].toStatus").value("CONFIRMED"))
+                .andExpect(jsonPath("$[2].previousStartAt").value("2026-12-21T12:00:00Z"))
+                .andExpect(jsonPath("$[2].previousEndAt").value("2026-12-21T13:00:00Z"))
+                .andExpect(jsonPath("$[0].bookingId").doesNotExist())
+                .andExpect(jsonPath("$[0].resourceId").doesNotExist())
+                .andExpect(jsonPath("$[0].clientName").doesNotExist())
+                .andExpect(jsonPath("$[0].email").doesNotExist())
+                .andExpect(jsonPath("$[0].phone").doesNotExist())
+                .andExpect(jsonPath("$[0].note").doesNotExist())
+                .andExpect(content().string(not(containsString("clientName"))))
+                .andExpect(content().string(not(containsString("@example.com"))))
+                .andExpect(content().string(not(containsString("Ana Pérez"))))
+                .andExpect(content().string(not(containsString("+5491112345678"))))
+                .andExpect(content().string(not(containsString("Primera visita"))));
+
+        verify(bookingHistoryService).getHistory(BOOKING_ID);
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
+    void getBookingHistoryReturns200WithEmptyArrayWhenThereAreNoEvents() throws Exception {
+        when(bookingHistoryService.getHistory(BOOKING_ID)).thenReturn(List.of());
+
+        mockMvc.perform(get("/api/v1/bookings/{bookingId}/history", BOOKING_ID))
+                .andExpect(status().isOk())
+                .andExpect(content().json("[]"));
+
+        verify(bookingHistoryService).getHistory(BOOKING_ID);
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
+    void getBookingWithUnknownBookingReturns404BookingNotFoundUniform() throws Exception {
+        when(bookingHistoryService.getBooking(BOOKING_ID))
+                .thenThrow(new BookingNotFoundException(BOOKING_ID));
+
+        mockMvc.perform(get("/api/v1/bookings/{bookingId}", BOOKING_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"))
+                .andExpect(jsonPath("$.message")
+                        .value("No se encontró la reserva con id '" + BOOKING_ID + "'."))
+                .andExpect(jsonPath("$.path").value("/api/v1/bookings/" + BOOKING_ID))
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(jsonPath("$.suggestedSlot").doesNotExist());
+
+        verify(bookingHistoryService).getBooking(BOOKING_ID);
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
+    void getBookingHistoryWithUnknownBookingReturns404BookingNotFoundUniform() throws Exception {
+        when(bookingHistoryService.getHistory(BOOKING_ID))
+                .thenThrow(new BookingNotFoundException(BOOKING_ID));
+
+        mockMvc.perform(get("/api/v1/bookings/{bookingId}/history", BOOKING_ID))
+                .andExpect(status().isNotFound())
+                .andExpect(jsonPath("$.timestamp").exists())
+                .andExpect(jsonPath("$.status").value(404))
+                .andExpect(jsonPath("$.code").value("BOOKING_NOT_FOUND"))
+                .andExpect(jsonPath("$.message")
+                        .value("No se encontró la reserva con id '" + BOOKING_ID + "'."))
+                .andExpect(jsonPath("$.path")
+                        .value("/api/v1/bookings/" + BOOKING_ID + "/history"))
+                .andExpect(jsonPath("$.errors").doesNotExist())
+                .andExpect(jsonPath("$.suggestedSlot").doesNotExist());
+
+        verify(bookingHistoryService).getHistory(BOOKING_ID);
+        verifyNoInteractions(bookingService);
+    }
+
+    @Test
     void malformedUuidPathReturns400InvalidParameterWithField() throws Exception {
         mockMvc.perform(get("/api/v1/resources/not-a-uuid/availability")
                         .param("from", "2026-12-21")
@@ -803,7 +960,19 @@ class BookingControllerTest {
                 .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
                 .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("bookingId")));
 
-        verifyNoInteractions(bookingService);
+        mockMvc.perform(get("/api/v1/bookings/not-a-uuid"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("bookingId")));
+
+        mockMvc.perform(get("/api/v1/bookings/not-a-uuid/history"))
+                .andExpect(status().isBadRequest())
+                .andExpect(jsonPath("$.status").value(400))
+                .andExpect(jsonPath("$.code").value("INVALID_PARAMETER"))
+                .andExpect(jsonPath("$.errors[*].field", containsInAnyOrder("bookingId")));
+
+        verifyNoInteractions(bookingService, bookingHistoryService);
     }
 
     @Test

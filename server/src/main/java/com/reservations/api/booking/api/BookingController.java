@@ -1,11 +1,13 @@
 package com.reservations.api.booking.api;
 
 import com.reservations.api.booking.api.dto.AvailabilityResponse;
+import com.reservations.api.booking.api.dto.BookingEventResponse;
 import com.reservations.api.booking.api.dto.BookingResponse;
 import com.reservations.api.booking.api.dto.CancelBookingRequest;
 import com.reservations.api.booking.api.dto.ConfirmBookingRequest;
 import com.reservations.api.booking.api.dto.CreateBookingRequest;
 import com.reservations.api.booking.api.dto.RescheduleBookingRequest;
+import com.reservations.api.booking.service.BookingHistoryService;
 import com.reservations.api.booking.service.BookingService;
 import jakarta.validation.Valid;
 import org.springframework.http.ResponseEntity;
@@ -28,9 +30,13 @@ import java.util.UUID;
 public class BookingController {
 
     private final BookingService bookingService;
+    private final BookingHistoryService bookingHistoryService;
 
-    public BookingController(BookingService bookingService) {
+    public BookingController(
+            BookingService bookingService,
+            BookingHistoryService bookingHistoryService) {
         this.bookingService = bookingService;
+        this.bookingHistoryService = bookingHistoryService;
     }
 
     @GetMapping("/resources/{resourceId}/availability")
@@ -49,6 +55,17 @@ public class BookingController {
                 .buildAndExpand(created.id())
                 .toUri();
         return ResponseEntity.created(location).body(created);
+    }
+
+    @GetMapping("/bookings/{bookingId}")
+    public BookingResponse getBooking(@PathVariable("bookingId") UUID bookingId) {
+        return bookingHistoryService.getBooking(bookingId);
+    }
+
+    @GetMapping("/bookings/{bookingId}/history")
+    public List<BookingEventResponse> getBookingHistory(
+            @PathVariable("bookingId") UUID bookingId) {
+        return bookingHistoryService.getHistory(bookingId);
     }
 
     @PostMapping("/bookings/{bookingId}/confirm")

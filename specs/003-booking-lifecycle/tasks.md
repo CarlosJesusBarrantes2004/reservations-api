@@ -48,7 +48,7 @@
 
 ## T4 — Consultas REST de detalle individual e historial
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/api/dto/BookingEventResponse.java`: `record` con `eventType`, `occurredAt`, `fromStatus`, `toStatus`, `startAt`, `endAt`, `previousStartAt`, `previousEndAt`; sin datos personales ni campos internos.
