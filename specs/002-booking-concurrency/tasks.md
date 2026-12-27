@@ -156,7 +156,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingLifecycleIntegrationTest`
 
 ## T16 — Integración de la configuración de expiración
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/api/BookingExpirationConfigIntegrationTest.java` (contextos con valor por defecto y `PT1M`, reloj mutable, verificación de vencimiento a 1 min/5 min, expiración fijada al crear sin recalcularse al cambiar propiedades, y contexto con `PT0S`/`PT-1M` que falla al arrancar).
