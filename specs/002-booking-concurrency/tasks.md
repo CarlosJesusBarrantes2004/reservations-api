@@ -147,7 +147,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingControllerTest,ResourceControllerTest`
 
 ## T15 — Integración del ciclo de vida completo de reservas
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/support/MutableClock.java` (reloj de test controlable, reutilizable por integración/concurrencia).
