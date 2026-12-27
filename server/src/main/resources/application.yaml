@@ -15,3 +15,8 @@ spring:
 
 bookings:
   pending-expiration: ${BOOKING_PENDING_EXPIRATION:PT5M}
+
+logging:
+  structured:
+    format:
+      console: logstash

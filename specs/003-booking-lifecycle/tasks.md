@@ -21,7 +21,7 @@
 
 ## T2 — Notificaciones simuladas desacopladas y grabador de historial
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/notification/BookingNotification.java`: `record` con `eventType`, `bookingId`, `resourceId`, `fromStatus`, `toStatus`, `occurredAt`, `startAt`, `endAt`, `previousStartAt`, `previousEndAt`; solo metadatos, nunca datos personales.
