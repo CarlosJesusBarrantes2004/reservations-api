@@ -83,12 +83,12 @@
 
 Ejecutar y marcar antes de cerrar la spec 003:
 
-- [ ] Suite completa del backend en verde: `cd server && ./mvnw test` (sin tests rojos ni omitidos inesperados).
-- [ ] Revisión contra `docs/constitution.md`: fechas en UTC (`Instant` + `Clock` inyectable), colisiones siempre `409 Conflict`, operaciones críticas con `@Transactional` + locks/`@Version`/restricción única, DTOs `record` con `@Valid`, entidades JPA nunca expuestas, errores uniformes, reservas nunca eliminadas físicamente, historial append-only inmutable, notificaciones síncronas tras commit con fallo aislado y sin datos personales, sin secretos ni `System.out.println`.
-- [ ] `client/` intacto: sin archivos modificados ni nuevos (`git status`/`git diff --name-only -- client` vacío).
-- [ ] Sin dependencias nuevas en `server/pom.xml` ni en `client/package.json`.
-- [ ] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones de `booking_events` append-only, `afterCommit` síncrono con puerto desacoplado y lecturas de solo lectura, y aprendizajes (limpieza de FK en tests, rollback externo con `REQUIRES_NEW`, logs sin PII).
-- [ ] Cobertura verificada contra `spec.md`: RF-1 a RF-4, RNF-1 a RNF-8, casos límite y criterios de finalización implementados y probados.
-- [ ] `specs/003-booking-lifecycle/sqlserver-migration.sql` revisado como migración manual e idempotente para `booking_events` (sin backfill y sin ejecución por la app) y sin archivos fuera de la spec activa.
-- [ ] Commits por tarea en Conventional Commits en inglés, con `git add` solo de los archivos de cada tarea; sin `git push`.
-- [ ] `specs/003-booking-lifecycle/tasks.md` actualizado con el estado de las tareas y este checklist.
+- [x] Suite completa del backend en verde: `cd server && ./mvnw test` (sin tests rojos ni omitidos inesperados).
+- [x] Revisión contra `docs/constitution.md`: fechas en UTC (`Instant` + `Clock` inyectable), colisiones siempre `409 Conflict`, operaciones críticas con `@Transactional` + locks/`@Version`/restricción única, DTOs `record` con `@Valid`, entidades JPA nunca expuestas, errores uniformes, reservas nunca eliminadas físicamente, historial append-only inmutable, notificaciones síncronas tras commit con fallo aislado y sin datos personales, sin secretos ni `System.out.println`.
+- [x] `client/` intacto: sin archivos modificados ni nuevos (`git status`/`git diff --name-only -- client` vacío).
+- [x] Sin dependencias nuevas en `server/pom.xml` ni en `client/package.json`.
+- [x] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones de `booking_events` append-only, `afterCommit` síncrono con puerto desacoplado y lecturas de solo lectura, y aprendizajes (limpieza de FK en tests, rollback externo con `REQUIRES_NEW`, logs sin PII).
+- [x] Cobertura verificada contra `spec.md`: RF-1 a RF-4, RNF-1 a RNF-8, casos límite y criterios de finalización implementados y probados.
+- [x] `specs/003-booking-lifecycle/sqlserver-migration.sql` revisado como migración manual e idempotente para `booking_events` (sin backfill y sin ejecución por la app) y sin archivos fuera de la spec activa.
+- [x] Commits por tarea en Conventional Commits en inglés, con `git add` solo de los archivos de cada tarea; sin `git push`.
+- [x] `specs/003-booking-lifecycle/tasks.md` actualizado con el estado de las tareas y este checklist.
