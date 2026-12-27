@@ -172,7 +172,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingDstIntegrationTest`
 
 ## T18 — Concurrencia de reservas con hilos sincronizados
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/service/BookingConcurrencyTest.java` (`@SpringBootTest`, sin `@Transactional`, `ExecutorService` + `CyclicBarrier` + `Future.get` con timeout acotado, limpieza de H2 y verificación de invariantes en transacción fresca; sin `Thread.sleep`). Escenarios de §8.6 del plan: (1) N creaciones simultáneas al mismo turno, (2) mismo email en turnos/recursos distintos, (3) creación vs confirmación vs reprogramación por el mismo turno, (4) dos reprogramaciones al mismo destino conservando la perdedora su original, (5) transiciones concurrentes sobre la misma reserva, (6) dos creaciones exitosas en turnos distintos del mismo recurso, (7) expiración en el borde vs creación/confirmación, (8) capacidad >1 sin dos ocupantes.
