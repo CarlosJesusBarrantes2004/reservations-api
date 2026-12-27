@@ -72,7 +72,7 @@
 
 ## T6 — Concurrencia de historial y notificaciones sin duplicados
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/service/BookingHistoryConcurrencyTest.java` (`@SpringBootTest`, sin `@Transactional`, `ExecutorService` + `CyclicBarrier` + `Future.get` con timeout acotado, puerto de notificación de test seguro para hilos y verificación en transacción fresca `readOnly`, sin `Thread.sleep`): N creaciones simultáneas al mismo turno → 1 reserva, 1 evento `CREATED` y 1 notificación; confirmar vs cancelar o transiciones concurrentes sobre la misma reserva → una única transición efectiva con 1 evento y 1 notificación, perdedores idempotentes/rechazados sin eventos; dos reprogramaciones simultáneas al mismo destino → como máximo 1 `RESCHEDULED`/notificación y perdedora con turno original intacto; expiración en el borde vs confirmación con reloj mutable → un único evento (`EXPIRED` o `CONFIRMED`) y una única notificación coherente con el estado persistido; repetir escenarios ~10 iteraciones y limpiar eventos/reservas entre iteraciones.
