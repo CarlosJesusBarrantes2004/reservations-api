@@ -63,7 +63,7 @@
 
 ## T5 — Integración de historial, notificaciones tras commit y solo lectura
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/api/BookingHistoryIntegrationTest.java` (`@SpringBootTest` + `@AutoConfigureMockMvc`, H2 real, reloj mutable y limpieza de BD con `TestDatabaseCleaner`): ciclo completo por HTTP crear → confirmar → reprogramar → cancelar con eventos y cadena de estados; orden estable UTC con eventos del mismo instante; `RESCHEDULED` con turnos anterior/nuevo; idempotencia y rechazos sin eventos ni notificaciones; notificaciones exactamente una vez por evento persistido (incluido `CREATED`) con `resourceId`, estados y turnos UTC sin datos personales; rollback externo sin evento ni notificación; expiración perezosa con evento y notificación conservados aunque la operación llamante falle y aunque la transacción externa haga rollback (`REQUIRES_NEW`); fallo del puerto no revierte reserva/evento ni cambia la respuesta y su log no contiene datos personales (incluido email ficticio en el mensaje de la excepción); detalle/historial para `CANCELLED`/`EXPIRED`, recurso inactivo, reserva sin eventos (`[]`) e inexistente (`404` uniforme); consultas de solo lectura que no expiran un `PENDING` vencido ni generan eventos/notificaciones; detalle con datos de contacto e historial sin ellos.
