@@ -1,6 +1,8 @@
 package com.reservations.api.booking.service;
 
 import com.reservations.api.booking.domain.Booking;
+import com.reservations.api.booking.domain.BookingEventType;
+import com.reservations.api.booking.domain.BookingStatus;
 import com.reservations.api.booking.repository.BookingRepository;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Propagation;
@@ -15,9 +17,13 @@ import java.util.UUID;
 public class PendingBookingExpirationService {
 
     private final BookingRepository bookingRepository;
+    private final BookingHistoryRecorder bookingHistoryRecorder;
 
-    public PendingBookingExpirationService(BookingRepository bookingRepository) {
+    public PendingBookingExpirationService(
+            BookingRepository bookingRepository,
+            BookingHistoryRecorder bookingHistoryRecorder) {
         this.bookingRepository = bookingRepository;
+        this.bookingHistoryRecorder = bookingHistoryRecorder;
     }
 
     /**
@@ -42,9 +48,16 @@ public class PendingBookingExpirationService {
         expire(bookingRepository.findExpiredPendingByEmailForUpdate(emailNormalized, now), now);
     }
 
-    private static void expire(List<Booking> dueBookings, Instant now) {
+    private void expire(List<Booking> dueBookings, Instant now) {
         for (Booking booking : dueBookings) {
             booking.expire(now);
+            bookingHistoryRecorder.record(
+                    booking,
+                    BookingEventType.EXPIRED,
+                    BookingStatus.PENDING,
+                    now,
+                    null,
+                    null);
         }
     }
 }

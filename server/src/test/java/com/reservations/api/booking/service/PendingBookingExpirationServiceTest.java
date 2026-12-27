@@ -1,8 +1,13 @@
 package com.reservations.api.booking.service;
 
 import com.reservations.api.booking.domain.Booking;
+import com.reservations.api.booking.domain.BookingEvent;
+import com.reservations.api.booking.domain.BookingEventType;
 import com.reservations.api.booking.domain.BookingKeys;
 import com.reservations.api.booking.domain.BookingStatus;
+import com.reservations.api.booking.notification.BookingNotification;
+import com.reservations.api.booking.notification.BookingNotificationPort;
+import com.reservations.api.booking.repository.BookingEventRepository;
 import com.reservations.api.booking.repository.BookingRepository;
 import com.reservations.api.resource.domain.Resource;
 import com.reservations.api.resource.domain.ResourceType;
@@ -11,9 +16,11 @@ import com.reservations.api.resource.repository.ResourceRepository;
 import com.reservations.api.support.TestDatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
+import org.mockito.ArgumentCaptor;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
 import org.springframework.jdbc.core.JdbcTemplate;
+import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -23,8 +30,12 @@ import java.time.Instant;
 import java.time.LocalTime;
 import java.util.List;
 import java.util.Locale;
+import java.util.UUID;
 
 import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.verifyNoInteractions;
+import static org.mockito.Mockito.verifyNoMoreInteractions;
 
 @SpringBootTest
 class PendingBookingExpirationServiceTest {
@@ -40,6 +51,9 @@ class PendingBookingExpirationServiceTest {
     private BookingRepository bookingRepository;
 
     @Autowired
+    private BookingEventRepository bookingEventRepository;
+
+    @Autowired
     private ResourceRepository resourceRepository;
 
     @Autowired
@@ -47,6 +61,9 @@ class PendingBookingExpirationServiceTest {
 
     @Autowired
     private PlatformTransactionManager transactionManager;
+
+    @MockitoBean
+    private BookingNotificationPort notificationPort;
 
     @BeforeEach
     void cleanDatabase() {
@@ -119,6 +136,39 @@ class PendingBookingExpirationServiceTest {
         assertThat(replacement.getOccupancyKey())
                 .isEqualTo(BookingKeys.occupancyKey(resource.getId(), baseStart));
         assertThat(replacement.getPendingEmailKey()).isEqualTo("ana@example.com");
+
+        List<BookingEvent> dueEvents = eventsFor(expired.getId());
+        assertThat(dueEvents).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(BookingEventType.EXPIRED);
+            assertThat(event.getFromStatus()).isEqualTo(BookingStatus.PENDING);
+            assertThat(event.getToStatus()).isEqualTo(BookingStatus.EXPIRED);
+            assertThat(event.getOccurredAt()).isEqualTo(expirationTime);
+            assertThat(event.getResourceId()).isEqualTo(resource.getId());
+            assertThat(event.getStartAt()).isEqualTo(baseStart);
+            assertThat(event.getEndAt()).isEqualTo(baseStart.plus(SLOT_DURATION));
+            assertThat(event.getPreviousStartAt()).isNull();
+            assertThat(event.getPreviousEndAt()).isNull();
+        });
+        assertThat(eventsFor(otherResourcePending.getId())).isEmpty();
+        assertThat(eventsFor(confirmedWithElapsedExpiry.getId())).isEmpty();
+        assertThat(eventsFor(futurePending.getId())).isEmpty();
+        assertThat(eventsFor(cancelled.getId())).isEmpty();
+
+        ArgumentCaptor<BookingNotification> notificationCaptor =
+                ArgumentCaptor.forClass(BookingNotification.class);
+        verify(notificationPort).notify(notificationCaptor.capture());
+        verifyNoMoreInteractions(notificationPort);
+        BookingNotification notification = notificationCaptor.getValue();
+        assertThat(notification.eventType()).isEqualTo(BookingEventType.EXPIRED);
+        assertThat(notification.bookingId()).isEqualTo(expired.getId());
+        assertThat(notification.resourceId()).isEqualTo(resource.getId());
+        assertThat(notification.fromStatus()).isEqualTo(BookingStatus.PENDING);
+        assertThat(notification.toStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(notification.occurredAt()).isEqualTo(expirationTime);
+        assertThat(notification.startAt()).isEqualTo(baseStart);
+        assertThat(notification.endAt()).isEqualTo(baseStart.plus(SLOT_DURATION));
+        assertThat(notification.previousStartAt()).isNull();
+        assertThat(notification.previousEndAt()).isNull();
     }
 
     @Test
@@ -158,6 +208,25 @@ class PendingBookingExpirationServiceTest {
                 expirationTime);
         assertThat(replacement.getStatus()).isEqualTo(BookingStatus.PENDING);
         assertThat(replacement.getPendingEmailKey()).isEqualTo("ana@example.com");
+
+        assertThat(eventsFor(expired.getId())).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(BookingEventType.EXPIRED);
+            assertThat(event.getFromStatus()).isEqualTo(BookingStatus.PENDING);
+            assertThat(event.getToStatus()).isEqualTo(BookingStatus.EXPIRED);
+            assertThat(event.getOccurredAt()).isEqualTo(expirationTime);
+            assertThat(event.getResourceId()).isEqualTo(firstResource.getId());
+        });
+        assertThat(eventsFor(confirmedWithSameEmail.getId())).isEmpty();
+        assertThat(eventsFor(otherEmailPending.getId())).isEmpty();
+
+        ArgumentCaptor<BookingNotification> notificationCaptor =
+                ArgumentCaptor.forClass(BookingNotification.class);
+        verify(notificationPort).notify(notificationCaptor.capture());
+        verifyNoMoreInteractions(notificationPort);
+        assertThat(notificationCaptor.getValue().eventType())
+                .isEqualTo(BookingEventType.EXPIRED);
+        assertThat(notificationCaptor.getValue().bookingId()).isEqualTo(expired.getId());
+        assertThat(notificationCaptor.getValue().occurredAt()).isEqualTo(expirationTime);
     }
 
     @Test
@@ -176,6 +245,8 @@ class PendingBookingExpirationServiceTest {
         assertThat(stillPending.getExpiredAt()).isNull();
         assertThat(stillPending.getUpdatedAt()).isEqualTo(NOW);
         assertThat(stillPending.getPendingEmailKey()).isEqualTo("ana@example.com");
+        assertThat(eventsFor(pending.getId())).isEmpty();
+        verifyNoInteractions(notificationPort);
 
         expirationService.expireForResource(resource.getId(), expiresAt);
 
@@ -183,6 +254,18 @@ class PendingBookingExpirationServiceTest {
         assertThat(expired.getStatus()).isEqualTo(BookingStatus.EXPIRED);
         assertThat(expired.getExpiredAt()).isEqualTo(expiresAt);
         assertThat(expired.getUpdatedAt()).isEqualTo(expiresAt);
+
+        assertThat(eventsFor(pending.getId())).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(BookingEventType.EXPIRED);
+            assertThat(event.getOccurredAt()).isEqualTo(expiresAt);
+            assertThat(event.getFromStatus()).isEqualTo(BookingStatus.PENDING);
+            assertThat(event.getToStatus()).isEqualTo(BookingStatus.EXPIRED);
+        });
+        ArgumentCaptor<BookingNotification> notificationCaptor =
+                ArgumentCaptor.forClass(BookingNotification.class);
+        verify(notificationPort).notify(notificationCaptor.capture());
+        verifyNoMoreInteractions(notificationPort);
+        assertThat(notificationCaptor.getValue().occurredAt()).isEqualTo(expiresAt);
     }
 
     @Test
@@ -205,6 +288,24 @@ class PendingBookingExpirationServiceTest {
                 .isEqualTo(BookingKeys.terminalKey(expired.getId()));
         assertThat(expired.getPendingEmailKey())
                 .isEqualTo(BookingKeys.terminalKey(expired.getId()));
+
+        assertThat(eventsFor(pending.getId())).singleElement().satisfies(event -> {
+            assertThat(event.getEventType()).isEqualTo(BookingEventType.EXPIRED);
+            assertThat(event.getOccurredAt()).isEqualTo(expirationTime);
+            assertThat(event.getFromStatus()).isEqualTo(BookingStatus.PENDING);
+            assertThat(event.getToStatus()).isEqualTo(BookingStatus.EXPIRED);
+        });
+        ArgumentCaptor<BookingNotification> notificationCaptor =
+                ArgumentCaptor.forClass(BookingNotification.class);
+        verify(notificationPort).notify(notificationCaptor.capture());
+        verifyNoMoreInteractions(notificationPort);
+        assertThat(notificationCaptor.getValue().bookingId()).isEqualTo(pending.getId());
+        assertThat(notificationCaptor.getValue().occurredAt()).isEqualTo(expirationTime);
+        assertThat(notificationCaptor.getValue().toStatus()).isEqualTo(BookingStatus.EXPIRED);
+    }
+
+    private List<BookingEvent> eventsFor(UUID bookingId) {
+        return bookingEventRepository.findByBookingIdOrderByOccurredAtAscIdAsc(bookingId);
     }
 
     private Booking reload(Booking booking) {

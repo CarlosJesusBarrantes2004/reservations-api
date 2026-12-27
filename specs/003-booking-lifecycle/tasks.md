@@ -36,7 +36,7 @@
 
 ## T3 — Registro de eventos en el ciclo de vida y expiración perezosa
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/main/java/com/reservations/api/booking/service/BookingService.java`: inyectar `BookingHistoryRecorder` y registrar `CREATED` tras `saveAndFlush` en `create`; `CONFIRMED` (`PENDING → CONFIRMED`) en la rama válida de `confirm`; `CANCELLED` con origen `PENDING` o `CONFIRMED` en `cancel`; `RESCHEDULED` (`CONFIRMED → CONFIRMED`) con turno anterior y nuevo en `reschedule` distinto al actual; no registrar eventos en ramas idempotentes, rechazos ni transacciones que hacen rollback, sin cambiar contratos, locks ni precedencia de 002.

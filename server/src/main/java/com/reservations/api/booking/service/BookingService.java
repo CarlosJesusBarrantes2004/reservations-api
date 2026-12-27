@@ -10,6 +10,7 @@ import com.reservations.api.booking.domain.Booking;
 import com.reservations.api.booking.domain.BookingAlreadyStartedException;
 import com.reservations.api.booking.domain.BookingDateRules;
 import com.reservations.api.booking.domain.BookingEmailMismatchException;
+import com.reservations.api.booking.domain.BookingEventType;
 import com.reservations.api.booking.domain.BookingExpiredException;
 import com.reservations.api.booking.domain.BookingNotFoundException;
 import com.reservations.api.booking.domain.BookingSlotMatcher;
@@ -53,6 +54,7 @@ public class BookingService {
     private final ResourceRepository resourceRepository;
     private final BookingRepository bookingRepository;
     private final PendingBookingExpirationService pendingBookingExpirationService;
+    private final BookingHistoryRecorder bookingHistoryRecorder;
     private final BookingEmailNormalizer emailNormalizer;
     private final BookingProperties bookingProperties;
     private final Clock clock;
@@ -61,12 +63,14 @@ public class BookingService {
             ResourceRepository resourceRepository,
             BookingRepository bookingRepository,
             PendingBookingExpirationService pendingBookingExpirationService,
+            BookingHistoryRecorder bookingHistoryRecorder,
             BookingEmailNormalizer emailNormalizer,
             BookingProperties bookingProperties,
             Clock clock) {
         this.resourceRepository = resourceRepository;
         this.bookingRepository = bookingRepository;
         this.pendingBookingExpirationService = pendingBookingExpirationService;
+        this.bookingHistoryRecorder = bookingHistoryRecorder;
         this.emailNormalizer = emailNormalizer;
         this.bookingProperties = bookingProperties;
         this.clock = clock;
@@ -162,11 +166,15 @@ public class BookingService {
                 request.note(),
                 bookingProperties.pendingExpiration(),
                 now);
+        Booking savedBooking;
         try {
-            return BookingMapper.toResponse(bookingRepository.saveAndFlush(booking));
+            savedBooking = bookingRepository.saveAndFlush(booking);
         } catch (DataIntegrityViolationException exception) {
             throw translateConstraintViolation(exception);
         }
+        bookingHistoryRecorder.record(
+                savedBooking, BookingEventType.CREATED, null, now, null, null);
+        return BookingMapper.toResponse(savedBooking);
     }
 
     /**
@@ -196,6 +204,13 @@ public class BookingService {
                     expireAndThrow(booking, now);
                 }
                 booking.confirm(now);
+                bookingHistoryRecorder.record(
+                        booking,
+                        BookingEventType.CONFIRMED,
+                        BookingStatus.PENDING,
+                        now,
+                        null,
+                        null);
                 yield BookingMapper.toResponse(booking);
             }
         };
@@ -224,6 +239,13 @@ public class BookingService {
                     expireAndThrow(booking, now);
                 }
                 booking.cancel(now);
+                bookingHistoryRecorder.record(
+                        booking,
+                        BookingEventType.CANCELLED,
+                        BookingStatus.PENDING,
+                        now,
+                        null,
+                        null);
                 yield BookingMapper.toResponse(booking);
             }
             case CONFIRMED -> {
@@ -231,6 +253,13 @@ public class BookingService {
                     throw new BookingAlreadyStartedException();
                 }
                 booking.cancel(now);
+                bookingHistoryRecorder.record(
+                        booking,
+                        BookingEventType.CANCELLED,
+                        BookingStatus.CONFIRMED,
+                        now,
+                        null,
+                        null);
                 yield BookingMapper.toResponse(booking);
             }
         };
@@ -276,12 +305,23 @@ public class BookingService {
                 resourceId, ACTIVE_STATUSES, startAt, endAt, bookingId)) {
             throw new SlotUnavailableException(resolveSuggestion(resource, startAt, now));
         }
+        Instant previousStartAt = booking.getStartAt();
+        Instant previousEndAt = booking.getEndAt();
         booking.reschedule(startAt, endAt, now);
+        Booking savedBooking;
         try {
-            return BookingMapper.toResponse(bookingRepository.saveAndFlush(booking));
+            savedBooking = bookingRepository.saveAndFlush(booking);
         } catch (DataIntegrityViolationException exception) {
             throw translateConstraintViolation(exception);
         }
+        bookingHistoryRecorder.record(
+                savedBooking,
+                BookingEventType.RESCHEDULED,
+                BookingStatus.CONFIRMED,
+                now,
+                previousStartAt,
+                previousEndAt);
+        return BookingMapper.toResponse(savedBooking);
     }
 
     /**

@@ -9,6 +9,7 @@ import com.reservations.api.booking.config.BookingProperties;
 import com.reservations.api.booking.domain.Booking;
 import com.reservations.api.booking.domain.BookingAlreadyStartedException;
 import com.reservations.api.booking.domain.BookingEmailMismatchException;
+import com.reservations.api.booking.domain.BookingEventType;
 import com.reservations.api.booking.domain.BookingExpiredException;
 import com.reservations.api.booking.domain.BookingNotFoundException;
 import com.reservations.api.booking.domain.BookingStatus;
@@ -81,6 +82,9 @@ class BookingServiceTest {
     @Mock
     private PendingBookingExpirationService pendingBookingExpirationService;
 
+    @Mock
+    private BookingHistoryRecorder bookingHistoryRecorder;
+
     private BookingService service;
 
     @BeforeEach
@@ -127,6 +131,7 @@ class BookingServiceTest {
                 resourceId, ACTIVE_STATUSES, mondayRangeStart, mondayRangeEnd);
 
         assertSlotAvailabilityExposesOnlySlotFields();
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -351,6 +356,7 @@ class BookingServiceTest {
                 Instant.parse("2026-12-22T03:00:00Z"));
 
         assertBookingResponseExposesOnlyContractFields();
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -442,7 +448,10 @@ class BookingServiceTest {
         BookingResponse response = service.create(request);
 
         InOrder inOrder = inOrder(
-                resourceRepository, pendingBookingExpirationService, bookingRepository);
+                resourceRepository,
+                pendingBookingExpirationService,
+                bookingRepository,
+                bookingHistoryRecorder);
         inOrder.verify(resourceRepository).findByIdForUpdate(resourceId);
         inOrder.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         inOrder.verify(pendingBookingExpirationService)
@@ -456,6 +465,13 @@ class BookingServiceTest {
                 .findOverlappingByResource(any(), any(), any(), any());
 
         Booking booking = captured.getValue();
+        inOrder.verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.CREATED,
+                null,
+                NOW,
+                null,
+                null);
         assertThat(booking.getId()).isNotNull();
         assertThat(booking.getResource()).isSameAs(resource);
         assertThat(booking.getStartAt()).isEqualTo(startAt);
@@ -655,6 +671,7 @@ class BookingServiceTest {
         verify(bookingRepository, never())
                 .existsByEmailNormalizedAndStatus(any(), any());
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -717,6 +734,7 @@ class BookingServiceTest {
         verify(bookingRepository, never())
                 .findOverlappingByResource(any(), any(), any(), any());
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -777,6 +795,7 @@ class BookingServiceTest {
         verify(bookingRepository, never())
                 .findOverlappingByResource(any(), any(), any(), any());
         verify(bookingRepository).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -806,6 +825,7 @@ class BookingServiceTest {
         verify(bookingRepository, never())
                 .findOverlappingByResource(any(), any(), any(), any());
         verify(bookingRepository).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -827,6 +847,7 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> service.create(createRequest(resourceId, startAt)))
                 .isSameAs(unexpected);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -855,6 +876,13 @@ class BookingServiceTest {
         inOrder.verify(resourceRepository).findByIdForUpdate(resourceId);
         inOrder.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         inOrder.verify(bookingRepository).findByIdForUpdate(bookingId);
+        verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.CONFIRMED,
+                BookingStatus.PENDING,
+                NOW,
+                null,
+                null);
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
         assertThat(booking.getConfirmedAt()).isEqualTo(NOW);
@@ -905,6 +933,7 @@ class BookingServiceTest {
         assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
         verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -939,6 +968,7 @@ class BookingServiceTest {
         assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
         verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1029,6 +1059,7 @@ class BookingServiceTest {
         assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
         assertThat(booking.getConfirmedAt()).isNull();
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1058,6 +1089,7 @@ class BookingServiceTest {
         assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
         assertThat(booking.getConfirmedAt()).isNull();
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1089,6 +1121,7 @@ class BookingServiceTest {
         assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
         assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
         verify(bookingRepository).saveAndFlush(booking);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1114,6 +1147,7 @@ class BookingServiceTest {
         assertThat(booking.getConfirmedAt()).isNull();
         assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
         verify(bookingRepository).saveAndFlush(booking);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1142,6 +1176,13 @@ class BookingServiceTest {
         inOrder.verify(resourceRepository).findByIdForUpdate(resourceId);
         inOrder.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         inOrder.verify(bookingRepository).findByIdForUpdate(bookingId);
+        verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.CANCELLED,
+                BookingStatus.PENDING,
+                NOW,
+                null,
+                null);
 
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancelledAt()).isEqualTo(NOW);
@@ -1181,6 +1222,14 @@ class BookingServiceTest {
 
         BookingResponse response = service.cancel(bookingId, "ana@example.com");
 
+        verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.CANCELLED,
+                BookingStatus.CONFIRMED,
+                NOW,
+                null,
+                null);
+
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancelledAt()).isEqualTo(NOW);
         assertThat(booking.getUpdatedAt()).isEqualTo(NOW);
@@ -1212,6 +1261,13 @@ class BookingServiceTest {
         assertThat(booking.getCancelledAt()).isEqualTo(NOW);
         assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
         verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
+        verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.CANCELLED,
+                BookingStatus.PENDING,
+                NOW,
+                null,
+                null);
     }
 
     @Test
@@ -1238,6 +1294,7 @@ class BookingServiceTest {
         assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
         verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1267,6 +1324,7 @@ class BookingServiceTest {
         assertThat(booking.getUpdatedAt()).isEqualTo(updatedAtBefore);
         assertThat(booking.getCancelledAt()).isNull();
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1298,6 +1356,7 @@ class BookingServiceTest {
         assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
         assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
         verify(bookingRepository).saveAndFlush(booking);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1323,6 +1382,7 @@ class BookingServiceTest {
         assertThat(booking.getCancelledAt()).isNull();
         assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
         verify(bookingRepository).saveAndFlush(booking);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1354,6 +1414,7 @@ class BookingServiceTest {
         assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
         assertThat(booking.getPendingEmailKey()).isEqualTo(pendingEmailKeyBefore);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1388,6 +1449,7 @@ class BookingServiceTest {
         assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
         verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1411,6 +1473,7 @@ class BookingServiceTest {
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CANCELLED);
         assertThat(booking.getCancelledAt()).isEqualTo(cancelledAtBefore);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1473,7 +1536,10 @@ class BookingServiceTest {
                 bookingId, newStart, "  ana@EXAMPLE.com  ");
 
         InOrder order = inOrder(
-                bookingRepository, resourceRepository, pendingBookingExpirationService);
+                bookingRepository,
+                resourceRepository,
+                pendingBookingExpirationService,
+                bookingHistoryRecorder);
         order.verify(bookingRepository).findResourceIdById(bookingId);
         order.verify(resourceRepository).findByIdForUpdate(resourceId);
         order.verify(pendingBookingExpirationService).expireForResource(resourceId, NOW);
@@ -1481,6 +1547,13 @@ class BookingServiceTest {
         order.verify(bookingRepository).existsOverlappingByResourceExcludingId(
                 resourceId, ACTIVE_STATUSES, newStart, newEnd, bookingId);
         order.verify(bookingRepository).saveAndFlush(booking);
+        order.verify(bookingHistoryRecorder).record(
+                booking,
+                BookingEventType.RESCHEDULED,
+                BookingStatus.CONFIRMED,
+                NOW,
+                oldStart,
+                oldEnd);
 
         assertThat(booking.getId()).isEqualTo(bookingId);
         assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
@@ -1547,6 +1620,7 @@ class BookingServiceTest {
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
         verify(bookingRepository, never())
                 .findOverlappingByResource(any(), any(), any(), any());
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1609,6 +1683,7 @@ class BookingServiceTest {
         assertThat(booking.getOccupancyKey()).isEqualTo(occupancyKeyBefore);
         assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1682,6 +1757,7 @@ class BookingServiceTest {
         verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
                 any(), any(), any(), any(), any());
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1746,6 +1822,7 @@ class BookingServiceTest {
         verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
                 any(), any(), any(), any(), any());
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -1782,6 +1859,7 @@ class BookingServiceTest {
         verify(bookingRepository, never()).existsOverlappingByResourceExcludingId(
                 any(), any(), any(), any(), any());
         verify(bookingRepository, never()).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -2012,6 +2090,7 @@ class BookingServiceTest {
         verify(bookingRepository, never())
                 .findOverlappingByResource(any(), any(), any(), any());
         verify(bookingRepository).saveAndFlush(any(Booking.class));
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     @Test
@@ -2036,6 +2115,7 @@ class BookingServiceTest {
 
         assertThatThrownBy(() -> service.reschedule(bookingId, newStart, "ana@example.com"))
                 .isSameAs(unexpected);
+        verifyNoInteractions(bookingHistoryRecorder);
     }
 
     private BookingService serviceAt(Instant instant) {
@@ -2043,6 +2123,7 @@ class BookingServiceTest {
                 resourceRepository,
                 bookingRepository,
                 pendingBookingExpirationService,
+                bookingHistoryRecorder,
                 new BookingEmailNormalizer(),
                 new BookingProperties(Duration.ofMinutes(5)),
                 Clock.fixed(instant, ZoneOffset.UTC));
