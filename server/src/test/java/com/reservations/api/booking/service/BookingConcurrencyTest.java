@@ -13,6 +13,7 @@ import com.reservations.api.resource.repository.ResourceRepository;
 import com.reservations.api.resource.service.ResourceService;
 import com.reservations.api.shared.error.ApiException;
 import com.reservations.api.support.MutableClock;
+import com.reservations.api.support.TestDatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -21,6 +22,7 @@ import org.springframework.boot.test.context.TestConfiguration;
 import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Primary;
 import org.springframework.dao.PessimisticLockingFailureException;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
@@ -84,12 +86,15 @@ class BookingConcurrencyTest {
     private MutableClock clock;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void cleanDatabase() {
         clock.setInstant(NOW);
-        bookingRepository.deleteAll();
+        new TestDatabaseCleaner(jdbcTemplate).deleteBookingsAndEvents();
         resourceRepository.deleteAll();
     }
 

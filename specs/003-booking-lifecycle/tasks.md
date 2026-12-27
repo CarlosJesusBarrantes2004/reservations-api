@@ -6,7 +6,7 @@
 
 ## T1 — Dominio, esquema y persistencia de eventos del historial
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/main/java/com/reservations/api/booking/domain/BookingEventType.java` (`CREATED`, `CONFIRMED`, `CANCELLED`, `RESCHEDULED`, `EXPIRED`).

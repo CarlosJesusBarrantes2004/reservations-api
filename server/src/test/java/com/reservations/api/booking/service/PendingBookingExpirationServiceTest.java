@@ -8,10 +8,12 @@ import com.reservations.api.resource.domain.Resource;
 import com.reservations.api.resource.domain.ResourceType;
 import com.reservations.api.resource.domain.ScheduleWindow;
 import com.reservations.api.resource.repository.ResourceRepository;
+import com.reservations.api.support.TestDatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.transaction.PlatformTransactionManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
@@ -41,11 +43,14 @@ class PendingBookingExpirationServiceTest {
     private ResourceRepository resourceRepository;
 
     @Autowired
+    private JdbcTemplate jdbcTemplate;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void cleanDatabase() {
-        bookingRepository.deleteAll();
+        new TestDatabaseCleaner(jdbcTemplate).deleteBookingsAndEvents();
         resourceRepository.deleteAll();
     }
 

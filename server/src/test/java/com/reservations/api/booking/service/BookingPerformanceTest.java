@@ -12,6 +12,7 @@ import com.reservations.api.resource.domain.ResourceType;
 import com.reservations.api.resource.repository.ResourceRepository;
 import com.reservations.api.resource.service.ResourceService;
 import com.reservations.api.support.MutableClock;
+import com.reservations.api.support.TestDatabaseCleaner;
 import jakarta.persistence.EntityManager;
 import jakarta.persistence.EntityManagerFactory;
 import jakarta.persistence.PersistenceContext;
@@ -114,7 +115,7 @@ class BookingPerformanceTest {
     @BeforeEach
     void cleanDatabase() {
         clock.setInstant(NOW);
-        bookingRepository.deleteAll();
+        new TestDatabaseCleaner(jdbcTemplate).deleteBookingsAndEvents();
         resourceRepository.deleteAll();
     }
 

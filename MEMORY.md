@@ -10,6 +10,8 @@ Spec 001 (`specs/001-resources-management/`) **completada (T1–T11 + checklist 
 
 Spec 002 (`specs/002-booking-concurrency/`) **completada (T1–T20 + checklist de cierre)**: disponibilidad y reservas con bloqueo `PENDING` de 5 min configurable, confirmación/cancelación/reprogramación atómicas, listado por rango y expiración perezosa; concurrencia estricta con locks recurso→reserva, `@Version`, claves únicas `occupancy_key`/`pending_email_key` y `CHECK`; 6 endpoints REST y errores uniformes sin datos del ocupante; `sqlserver-migration.sql` manual idempotente. **Suite completa en verde: 360 tests** (`cd server && ./mvnw test`). `client/` y dependencias sin cambios.
 
+Spec 003 (`specs/003-booking-lifecycle/`) **en curso — T1 completada**: entidad `@Immutable` `BookingEvent` append-only en `booking_events` (PK `BIGINT IDENTITY`, FK sin cascada a `bookings`, `CHECK` de tipo/transición/reprogramación/orden de turno, índice `(booking_id, occurred_at, id)`), `BookingEventType`, `BookingEventRepository` (solo `save` y búsqueda ordenada), migración manual `sqlserver-migration.sql` y `TestDatabaseCleaner` para tests. T2–T6 pendientes.
+
 ## Decisiones (y por qué)
 
 - **Monorepo (`client/` + `server/`):** OpenCode trabaja desde la raíz compartiendo specs y contratos JSON entre backend y frontend.
@@ -34,7 +36,8 @@ Spec 002 (`specs/002-booking-concurrency/`) **completada (T1–T20 + checklist d
 
 - **Reservas (spec 002):** claves únicas `occupancy_key` (recurso+`startAt` UTC mientras activa; `#id` terminal) y `pending_email_key` (`email_normalized` solo `PENDING`; `#id` terminal) sostienen la concurrencia en BD; expiración perezosa en `REQUIRES_NEW` (`expiresAt <= now`) se conserva aunque la operación llamante falle; `expiresAt` se fija al crear (`min(now+config, startAt)`) sin recarga en caliente; locks siempre recurso→reserva y expiración hija sin lock de recurso; `startAt == now` ya iniciado (`>` estricto); reprogramación atómica y `Booking` nunca se borra físicamente; conflictos 409 uniformes sin datos del ocupante y sugerencia solo en turno ocupado.
 - **Tests de reservas:** `REQUIRES_NEW` se verificó con `TransactionTemplate` + `setRollbackOnly`; `MutableClock`/`Clock.fixed` evitan esperas reales; concurrencia con `CyclicBarrier`, timeout y verificación en transacción fresca; rendimiento con warmup, mediana <500 ms, Hibernate Statistics (sin N+1) y `EXPLAIN` de índices.
+- **Historial (spec 003 T1):** la FK `fk_booking_events_booking` obliga a borrar `booking_events` antes de `bookings` en tests (usar `TestDatabaseCleaner` con `JdbcTemplate`, nunca borrado en producción); H2 mapea los enums como `ENUM` nativo y su check de dominio salta antes del `CHECK` nombrado; en `CHECK` de transiciones incluir `from_status IS NOT NULL` para evitar que un origen nulo pase como UNKNOWN en SQL de 3 valores.
 
 ## Próximos pasos
 
-- Specs 001 y 002 completadas; cualquier funcionalidad nueva requiere una spec SDD aprobada.
+- Spec 003 en curso: T1 completada; T2–T6 pendientes de solicitud explícita. Specs 001 y 002 cerradas.

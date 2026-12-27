@@ -7,10 +7,12 @@ import com.reservations.api.resource.domain.DuplicateResourceNameException;
 import com.reservations.api.resource.domain.Resource;
 import com.reservations.api.resource.domain.ResourceType;
 import com.reservations.api.resource.repository.ResourceRepository;
+import com.reservations.api.support.TestDatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.jdbc.core.JdbcTemplate;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
@@ -39,9 +41,12 @@ class ResourceCreationConcurrencyTest {
     @Autowired
     private BookingRepository bookingRepository;
 
+    @Autowired
+    private JdbcTemplate jdbcTemplate;
+
     @BeforeEach
     void cleanDatabase() {
-        bookingRepository.deleteAll();
+        new TestDatabaseCleaner(jdbcTemplate).deleteBookingsAndEvents();
         resourceRepository.deleteAll();
     }
 

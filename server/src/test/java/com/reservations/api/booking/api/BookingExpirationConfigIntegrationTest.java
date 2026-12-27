@@ -12,6 +12,7 @@ import com.reservations.api.resource.domain.ResourceType;
 import com.reservations.api.resource.repository.ResourceRepository;
 import com.reservations.api.resource.service.ResourceService;
 import com.reservations.api.support.MutableClock;
+import com.reservations.api.support.TestDatabaseCleaner;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Nested;
 import org.junit.jupiter.api.Test;
@@ -26,6 +27,7 @@ import org.springframework.context.annotation.Bean;
 import org.springframework.context.annotation.Import;
 import org.springframework.context.annotation.Primary;
 import org.springframework.http.MediaType;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.test.context.bean.override.mockito.MockitoBean;
 import org.springframework.test.web.servlet.MockMvc;
 import org.springframework.test.web.servlet.MvcResult;
@@ -360,10 +362,13 @@ class BookingExpirationConfigIntegrationTest {
         @Autowired
         protected BookingRepository bookingRepository;
 
+        @Autowired
+        protected JdbcTemplate jdbcTemplate;
+
         @BeforeEach
         void resetDatabaseAndClock() {
             clock.setInstant(NOW);
-            bookingRepository.deleteAll();
+            new TestDatabaseCleaner(jdbcTemplate).deleteBookingsAndEvents();
             resourceRepository.deleteAll();
         }
 
