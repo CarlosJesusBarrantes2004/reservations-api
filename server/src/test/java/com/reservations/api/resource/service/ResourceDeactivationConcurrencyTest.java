@@ -10,18 +10,22 @@ import com.reservations.api.resource.domain.Resource;
 import com.reservations.api.resource.domain.ResourceHasFutureBookingsException;
 import com.reservations.api.resource.domain.ResourceType;
 import com.reservations.api.resource.repository.ResourceRepository;
+import com.reservations.api.support.MutableClock;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.Test;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.boot.test.context.SpringBootTest;
+import org.springframework.boot.test.context.TestConfiguration;
+import org.springframework.context.annotation.Bean;
+import org.springframework.context.annotation.Primary;
 import org.springframework.transaction.PlatformTransactionManager;
+import org.springframework.transaction.TransactionDefinition;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.time.DayOfWeek;
 import java.time.Duration;
 import java.time.Instant;
 import java.time.LocalTime;
-import java.time.temporal.ChronoUnit;
 import java.util.List;
 import java.util.UUID;
 import java.util.concurrent.CyclicBarrier;
@@ -29,6 +33,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 import java.util.concurrent.Future;
 import java.util.concurrent.TimeUnit;
+import java.util.function.Supplier;
 
 import static org.assertj.core.api.Assertions.assertThat;
 
@@ -37,8 +42,21 @@ class ResourceDeactivationConcurrencyTest {
 
     private static final int ITERATIONS = 20;
     private static final Duration TIMEOUT = Duration.ofSeconds(30);
+    private static final Duration SLOT_DURATION = Duration.ofHours(1);
+    private static final Duration PENDING_EXPIRATION = Duration.ofMinutes(5);
+    private static final Instant NOW = Instant.parse("2026-12-21T08:00:00Z");
     private static final List<BookingStatus> BLOCKING_STATUSES =
             List.of(BookingStatus.PENDING, BookingStatus.CONFIRMED);
+
+    @TestConfiguration(proxyBeanMethods = false)
+    static class ClockConfiguration {
+
+        @Bean
+        @Primary
+        MutableClock mutableClock() {
+            return new MutableClock(NOW);
+        }
+    }
 
     @Autowired
     private ResourceService resourceService;
@@ -50,10 +68,14 @@ class ResourceDeactivationConcurrencyTest {
     private BookingRepository bookingRepository;
 
     @Autowired
+    private MutableClock clock;
+
+    @Autowired
     private PlatformTransactionManager transactionManager;
 
     @BeforeEach
     void cleanDatabase() {
+        clock.setInstant(NOW);
         bookingRepository.deleteAll();
         resourceRepository.deleteAll();
     }
@@ -76,7 +98,7 @@ class ResourceDeactivationConcurrencyTest {
 
                 Resource resource = resourceRepository.findById(resourceId).orElseThrow();
                 boolean hasFutureBooking = bookingRepository.existsBlockingFuture(
-                        resourceId, BLOCKING_STATUSES, Instant.now());
+                        resourceId, BLOCKING_STATUSES, clock.instant());
 
                 assertThat(!(!resource.isActive() && hasFutureBooking))
                         .as("iteration %d: inactive resource must not have future bookings "
@@ -129,6 +151,140 @@ class ResourceDeactivationConcurrencyTest {
         }
     }
 
+    @Test
+    void expiredPendingBookingIsExpiredAndDoesNotBlockDeactivation() {
+        Instant bookingCreatedAt = NOW.minus(Duration.ofMinutes(10));
+        clock.setInstant(bookingCreatedAt);
+        UUID resourceId = resourceService.create(request("Cancha con bloqueo vencido")).id();
+        UUID bookingId = createBooking(
+                resourceId, NOW.plus(SLOT_DURATION), bookingCreatedAt, PENDING_EXPIRATION, false);
+        clock.setInstant(NOW);
+
+        ResourceResponse response = resourceService.deactivate(resourceId);
+
+        assertThat(response.active()).isFalse();
+        assertThat(response.deactivatedAt()).isEqualTo(NOW);
+        Resource resource = inFreshReadOnlyTransaction(
+                () -> resourceRepository.findById(resourceId).orElseThrow());
+        assertThat(resource.isActive()).isFalse();
+        assertThat(resource.getDeactivatedAt()).isEqualTo(NOW);
+
+        Booking booking = inFreshReadOnlyTransaction(
+                () -> bookingRepository.findById(bookingId).orElseThrow());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getStartAt()).isEqualTo(NOW.plus(SLOT_DURATION));
+        assertThat(booking.getExpiresAt()).isEqualTo(bookingCreatedAt.plus(PENDING_EXPIRATION));
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(inFreshReadOnlyTransaction(() -> bookingRepository.existsBlockingFuture(
+                resourceId, BLOCKING_STATUSES, NOW))).isFalse();
+    }
+
+    @Test
+    void pendingBookingStartingExactlyAtNowIsExpiredAndDoesNotBlockDeactivation() {
+        Instant bookingCreatedAt = NOW.minus(Duration.ofHours(1));
+        clock.setInstant(bookingCreatedAt);
+        UUID resourceId = resourceService.create(request("Cancha con bloqueo en borde")).id();
+        UUID bookingId = createBooking(
+                resourceId, NOW, bookingCreatedAt, Duration.ofHours(2), false);
+        clock.setInstant(NOW);
+
+        ResourceResponse response = resourceService.deactivate(resourceId);
+
+        assertThat(response.active()).isFalse();
+        assertThat(response.deactivatedAt()).isEqualTo(NOW);
+        Resource resource = inFreshReadOnlyTransaction(
+                () -> resourceRepository.findById(resourceId).orElseThrow());
+        assertThat(resource.isActive()).isFalse();
+        assertThat(resource.getDeactivatedAt()).isEqualTo(NOW);
+
+        Booking booking = inFreshReadOnlyTransaction(
+                () -> bookingRepository.findById(bookingId).orElseThrow());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.EXPIRED);
+        assertThat(booking.getStartAt()).isEqualTo(NOW);
+        assertThat(booking.getEndAt()).isEqualTo(NOW.plus(SLOT_DURATION));
+        assertThat(booking.getExpiresAt()).isEqualTo(NOW);
+        assertThat(booking.getExpiredAt()).isEqualTo(NOW);
+        assertThat(booking.getConfirmedAt()).isNull();
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(booking.getOccupancyKey()).isEqualTo("#" + bookingId);
+        assertThat(booking.getPendingEmailKey()).isEqualTo("#" + bookingId);
+        assertThat(inFreshReadOnlyTransaction(() -> bookingRepository.existsBlockingFuture(
+                resourceId, BLOCKING_STATUSES, NOW))).isFalse();
+    }
+
+    @Test
+    void confirmedBookingStartingExactlyAtNowDoesNotBlockDeactivation() {
+        Instant bookingCreatedAt = NOW.minus(Duration.ofHours(1));
+        clock.setInstant(bookingCreatedAt);
+        UUID resourceId = resourceService.create(request("Cancha con reserva en borde")).id();
+        UUID bookingId = createBooking(resourceId, NOW, bookingCreatedAt, PENDING_EXPIRATION, true);
+        clock.setInstant(NOW);
+
+        ResourceResponse response = resourceService.deactivate(resourceId);
+
+        assertThat(response.active()).isFalse();
+        assertThat(response.deactivatedAt()).isEqualTo(NOW);
+        Resource resource = inFreshReadOnlyTransaction(
+                () -> resourceRepository.findById(resourceId).orElseThrow());
+        assertThat(resource.isActive()).isFalse();
+        assertThat(resource.getDeactivatedAt()).isEqualTo(NOW);
+
+        Booking booking = inFreshReadOnlyTransaction(
+                () -> bookingRepository.findById(bookingId).orElseThrow());
+        assertThat(booking.getStatus()).isEqualTo(BookingStatus.CONFIRMED);
+        assertThat(booking.getStartAt()).isEqualTo(NOW);
+        assertThat(booking.getEndAt()).isEqualTo(NOW.plus(SLOT_DURATION));
+        assertThat(booking.getConfirmedAt()).isEqualTo(bookingCreatedAt);
+        assertThat(booking.getExpiredAt()).isNull();
+        assertThat(booking.getCancelledAt()).isNull();
+        assertThat(inFreshReadOnlyTransaction(() -> bookingRepository.existsBlockingFuture(
+                resourceId, BLOCKING_STATUSES, NOW))).isFalse();
+    }
+
+    private UUID createBooking(
+            UUID resourceId,
+            Instant startAt,
+            Instant createdAt,
+            Duration pendingExpiration,
+            boolean confirm) {
+        return inNewTransaction(() -> {
+            Resource resource = resourceRepository.findByIdForUpdate(resourceId).orElseThrow();
+            String email = "client-" + UUID.randomUUID() + "@example.com";
+            Booking booking = new Booking(
+                    resource,
+                    startAt,
+                    startAt.plus(SLOT_DURATION),
+                    "Client",
+                    email,
+                    email,
+                    null,
+                    null,
+                    pendingExpiration,
+                    createdAt);
+            if (confirm) {
+                booking.confirm(createdAt);
+            }
+            return bookingRepository.saveAndFlush(booking).getId();
+        });
+    }
+
+    private <T> T inNewTransaction(Supplier<T> action) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return transactionTemplate.execute(status -> action.get());
+    }
+
+    private <T> T inFreshReadOnlyTransaction(Supplier<T> action) {
+        TransactionTemplate transactionTemplate = new TransactionTemplate(transactionManager);
+        transactionTemplate.setReadOnly(true);
+        transactionTemplate.setPropagationBehavior(TransactionDefinition.PROPAGATION_REQUIRES_NEW);
+        return transactionTemplate.execute(status -> action.get());
+    }
+
     private DeactivationOutcome attemptDeactivation(UUID resourceId, CyclicBarrier startBarrier)
             throws Exception {
         startBarrier.await(TIMEOUT.toSeconds(), TimeUnit.SECONDS);
@@ -153,19 +309,19 @@ class ResourceDeactivationConcurrencyTest {
             if (!resource.isActive()) {
                 return false;
             }
-            Instant now = Instant.now();
-            Instant startAt = now.plus(1, ChronoUnit.HOURS);
+            Instant now = clock.instant();
+            Instant startAt = now.plus(SLOT_DURATION);
             String email = "client-" + UUID.randomUUID() + "@example.com";
             bookingRepository.saveAndFlush(new Booking(
                     resource,
                     startAt,
-                    startAt.plus(1, ChronoUnit.HOURS),
+                    startAt.plus(SLOT_DURATION),
                     "Client",
                     email,
                     email,
                     null,
                     null,
-                    Duration.ofMinutes(5),
+                    PENDING_EXPIRATION,
                     now));
             return true;
         });

@@ -180,7 +180,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingConcurrencyTest`
 
 ## T19 — Concurrencia de desactivación con bloqueos vencidos y borde temporal
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar `server/src/test/java/com/reservations/api/resource/service/ResourceDeactivationConcurrencyTest.java`: añadir escenario con `PENDING` vencido que no bloquea la desactivación y queda `EXPIRED`, y borde `startAt == now` que no bloquea; conservar los escenarios existentes de desactivación concurrente y creación.
