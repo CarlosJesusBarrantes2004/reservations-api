@@ -164,7 +164,7 @@
 - **Verificación:** `./mvnw test -Dtest=BookingExpirationConfigIntegrationTest`
 
 ## T17 — Integración de cambios de horario de verano
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear `server/src/test/java/com/reservations/api/booking/api/BookingDstIntegrationTest.java` con recurso en `America/New_York` y fechas de cambio de horario: disponibilidad y creación en UTC, rechazo de hora local inexistente y aceptación solo de la primera ocurrencia de hora repetida, coherente con `SlotGenerator` y `BookingSlotMatcher`.
