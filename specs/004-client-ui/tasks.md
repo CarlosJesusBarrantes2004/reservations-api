@@ -54,7 +54,7 @@
 
 ## T5 — Componentes compartidos accesibles y diálogo de confirmación
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/shared/components/ConfirmDialog.test.tsx` con apertura/cierre, confirmación, cancelación, foco y semántica accesible.
