@@ -104,7 +104,7 @@
 
 ## T9 — Detalle, horario semanal y desactivación de recurso
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/resources/pages/ResourceDetailPage.test.tsx` con datos, horario/zona horaria, recurso inactivo, `404`, red, desactivación con confirmación, éxito, `409` y reintento.

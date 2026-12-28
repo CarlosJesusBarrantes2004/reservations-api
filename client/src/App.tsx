@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom'
+import { ResourceDetailPage } from './features/resources/pages/ResourceDetailPage'
 import { ResourcesListPage } from './features/resources/pages/ResourcesListPage'
 import { AppLayout } from './shared/components/AppLayout'
 import { NotFoundState } from './shared/components/StateFeedback'
@@ -42,6 +43,7 @@ function App() {
       <Routes>
         <Route path="/" element={<HomePage />} />
         <Route path="/resources" element={<ResourcesListPage />} />
+        <Route path="/resources/:resourceId" element={<ResourceDetailPage />} />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AppLayout>
