@@ -45,4 +45,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
-- Spec 004 (`specs/004-client-ui/`): `spec.md`, `plan.md` y `tasks.md` aprobados (T1–T18, solo frontend; dependencias npm aprobadas `react-router-dom`, Vitest, Testing Library, jsdom; sin cambios de backend/esquema); próxima fase: implementar T1.
+- Spec 004 (`specs/004-client-ui/`): `spec.md`, `plan.md` y `tasks.md` aprobados (T1–T18, solo frontend; dependencias npm aprobadas); **T1 completada** (Vitest 5 + jsdom 31, scripts `test`/`test:watch`, proxy Vite `/api`→`localhost:8080`, setup bloquea `fetch` real y fixtures base); próxima tarea: T2.

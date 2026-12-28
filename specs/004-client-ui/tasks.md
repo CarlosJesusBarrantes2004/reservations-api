@@ -6,7 +6,7 @@
 
 ## T1 — Andamiaje de dependencias, Vitest, Vite y fixtures base
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/test/setup.ts` y `client/src/test/fixtures.ts` con matchers, limpieza de DOM, stubs sin red y factories de recursos, disponibilidad, reservas, eventos y errores `400/404/409/500`.
