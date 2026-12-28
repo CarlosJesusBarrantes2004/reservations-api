@@ -91,7 +91,7 @@
 
 ## T8 — Listado de recursos con filtro activos, inactivos o todos
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/resources/pages/ResourcesListPage.test.tsx` con carga, filtros activos/inactivos/todos, estado vacío, error/reintento, tarjetas y enlaces.
