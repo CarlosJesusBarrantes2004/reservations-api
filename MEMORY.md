@@ -46,4 +46,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
-- Spec 004: **T1–T11 completadas** (`ApiClient`/errores, `dateTime`/`labels`, hooks, componentes, shell, `resourcesApi`, listado, detalle, alta de recurso y `bookingsApi`); próxima tarea: T12.
+- Spec 004: **T1–T12 completadas** (`ApiClient`/errores, `dateTime`/`labels`, hooks, componentes, shell, recursos y disponibilidad en hora local con selección de turnos); próxima tarea: T13.

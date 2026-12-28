@@ -1,4 +1,5 @@
 import { Link, Route, Routes } from 'react-router-dom'
+import { ResourceAvailabilityPage } from './features/bookings/pages/ResourceAvailabilityPage'
 import { CreateResourcePage } from './features/resources/pages/CreateResourcePage'
 import { ResourceDetailPage } from './features/resources/pages/ResourceDetailPage'
 import { ResourcesListPage } from './features/resources/pages/ResourcesListPage'
@@ -46,6 +47,10 @@ function App() {
         <Route path="/resources" element={<ResourcesListPage />} />
         <Route path="/resources/new" element={<CreateResourcePage />} />
         <Route path="/resources/:resourceId" element={<ResourceDetailPage />} />
+        <Route
+          path="/resources/:resourceId/availability"
+          element={<ResourceAvailabilityPage />}
+        />
         <Route path="*" element={<NotFoundPage />} />
       </Routes>
     </AppLayout>

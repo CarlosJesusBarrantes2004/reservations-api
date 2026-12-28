@@ -1,0 +1,213 @@
+.availability-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.availability-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.availability-page__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  max-width: 46rem;
+}
+
+.availability-page__timezone {
+  color: var(--color-muted);
+}
+
+.availability-panel {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  min-width: 0;
+  padding: 1.25rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-lg);
+  background: var(--color-surface);
+  box-shadow: var(--shadow-sm);
+}
+
+.availability-panel__hint,
+.availability-results__range {
+  color: var(--color-muted);
+}
+
+.availability-results__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.date-range-form {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  gap: 1rem;
+}
+
+.date-range-form__fields {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 12rem), 1fr));
+  gap: 0.75rem;
+  flex: 1 1 24rem;
+}
+
+.date-range-form__actions {
+  display: flex;
+  gap: 0.75rem;
+}
+
+.availability-grid {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+}
+
+.availability-grid__timezone {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.availability-day {
+  display: flex;
+  flex-direction: column;
+  gap: 0.55rem;
+  padding: 0.85rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface-muted);
+}
+
+.availability-day__title {
+  font-size: 1.05rem;
+}
+
+.availability-day__slots {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 9.5rem), 1fr));
+  gap: 0.55rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.availability-day__slots li {
+  min-width: 0;
+}
+
+.availability-slot {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 0.2rem;
+  width: 100%;
+  min-height: 3.4rem;
+  padding: 0.55rem 0.7rem;
+  border: 1px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    border-color 140ms ease,
+    box-shadow 140ms ease;
+}
+
+.availability-slot__time {
+  font-weight: 800;
+  color: var(--color-heading);
+}
+
+.availability-slot__status {
+  font-size: 0.78rem;
+  font-weight: 700;
+}
+
+.availability-slot--free {
+  border-left: 4px solid var(--color-success);
+}
+
+.availability-slot--free .availability-slot__status {
+  color: var(--color-success);
+}
+
+.availability-slot--free:hover:not(:disabled) {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+}
+
+.availability-slot--selected {
+  border-color: var(--color-primary);
+  background: var(--color-primary-soft);
+  box-shadow: 0 0 0 2px var(--color-primary-soft);
+}
+
+.availability-slot--occupied {
+  border-left: 4px solid var(--color-border-strong);
+  background: var(--color-surface-muted);
+  color: var(--color-muted);
+  cursor: not-allowed;
+}
+
+.availability-slot--occupied .availability-slot__time {
+  color: var(--color-muted);
+}
+
+.availability-slot--occupied .availability-slot__status {
+  color: var(--color-muted);
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.availability-selection {
+  padding: 0.65rem 0.85rem;
+  border: 1px solid var(--color-info-border);
+  border-left: 4px solid var(--color-info);
+  border-radius: var(--radius-md);
+  background: var(--color-info-bg);
+  color: var(--color-info);
+}
+
+@media (max-width: 600px) {
+  .date-range-form {
+    align-items: stretch;
+  }
+
+  .date-range-form__actions {
+    flex: 1 1 100%;
+  }
+
+  .date-range-form__actions .button {
+    width: 100%;
+  }
+}
+
+@media (max-width: 480px) {
+  .availability-page__header {
+    align-items: stretch;
+  }
+
+  .availability-page__header > .button {
+    width: 100%;
+  }
+
+  .availability-panel {
+    padding: 1rem;
+  }
+
+  .availability-day {
+    padding: 0.7rem;
+  }
+}

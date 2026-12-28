@@ -140,7 +140,7 @@
 
 ## T12 — Disponibilidad de recurso en hora local
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/pages/ResourceAvailabilityPage.test.tsx` con horarios locales, libres/ocupados sin ocupante, selección solo de libres, rango inválido/inactivo/`404`, vacío, error/reintento y respuestas obsoletas.
