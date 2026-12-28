@@ -81,7 +81,7 @@
 
 ## T7 — API de recursos
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/resources/api/resourcesApi.test.ts` con `includeInactive`, detalle, alta y desactivación contra `fetch` simulado.
