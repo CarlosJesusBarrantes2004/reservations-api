@@ -165,7 +165,7 @@
 
 ## T14 — Listado de reservas por recurso y rango de fechas
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/pages/ResourceBookingsPage.test.tsx` con listado en hora local, estados, contacto, enlaces contextuales, recurso inactivo, vacío, `400`/`404`/red y reintento.
