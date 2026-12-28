@@ -65,7 +65,7 @@
 
 ## T6 — Shell de aplicación, rutas base, ayudas de test y diseño global
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/App.test.tsx` con layout, navegación principal y estado 404 de ruta.
