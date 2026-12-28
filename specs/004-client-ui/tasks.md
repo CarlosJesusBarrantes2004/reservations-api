@@ -43,7 +43,7 @@
 
 ## T4 — Hooks de consulta con descarte de respuestas obsoletas y cuenta regresiva
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/shared/hooks/useApiQuery.test.tsx` y `client/src/shared/hooks/useCountdown.test.ts` con carga, éxito, error, `reload`, aborto/descarte de respuestas antiguas, reloj inyectado, fake timers, llegada a cero y limpieza.
