@@ -45,3 +45,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
+- Spec 004 (`specs/004-client-ui/`): `spec.md` y `plan.md` aprobados; plan solo-frontend con dependencias npm aprobadas (`react-router-dom`, Vitest, Testing Library, jsdom), sin cambios de backend/esquema; próxima fase: `tasks.md`.
