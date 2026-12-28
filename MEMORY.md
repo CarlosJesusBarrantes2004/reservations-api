@@ -45,4 +45,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
-- Spec 004 (`specs/004-client-ui/`): `spec.md`, `plan.md` y `tasks.md` aprobados (T1–T18, solo frontend; dependencias npm aprobadas); **T1 completada** (Vitest 5 + jsdom 31, scripts `test`/`test:watch`, proxy Vite `/api`→`localhost:8080`, setup bloquea `fetch` real y fixtures base); próxima tarea: T2.
+- Spec 004: **T1–T2 completadas** (Vitest/jsdom con setup que bloquea `fetch` real; `ApiClient` con base `/api/v1`, query params, timeout 15 s, `ApiRequestError` uniforme por `code`/HTTP con `errors[]`/`suggestedSlot`, catálogo en español y cancelación `AbortSignal` propagada); próxima tarea: T3.

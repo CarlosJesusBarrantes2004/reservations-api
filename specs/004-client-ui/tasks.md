@@ -20,7 +20,7 @@
 
 ## T2 — Capa API compartida, contratos TypeScript y catálogo de errores
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/shared/api/apiClient.test.ts` con éxitos `200/201`, `400` con `errors[]`, `404`, `409` con/sin `suggestedSlot`, `500`, red caída, timeout, JSON inválido y cancelación con `AbortSignal`.
