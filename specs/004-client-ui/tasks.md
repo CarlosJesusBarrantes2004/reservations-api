@@ -130,7 +130,7 @@
 
 ## T11 — API de reservas
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/api/bookingsApi.test.ts` con disponibilidad, creación, listado, detalle, historial, confirmar, cancelar y reprogramar con URLs/cuerpos correctos.
