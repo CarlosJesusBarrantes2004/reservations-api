@@ -117,7 +117,7 @@
 
 ## T10 — Alta de recurso con formulario y horario semanal
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/resources/pages/CreateResourcePage.test.tsx` con formulario completo, días abiertos/cerrados, envío único, éxito, `400` por campo conservando valores, `409` duplicado y red.
