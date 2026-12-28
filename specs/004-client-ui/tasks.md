@@ -152,7 +152,7 @@
 
 ## T13 — Creación de reserva PENDING, cuenta regresiva y turno sugerido
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/pages/ResourceAvailabilityPage.create.test.tsx` con creación `PENDING`, confirmación con cuenta regresiva, `409` con/sin `suggestedSlot` y precarga sin autoenvío, límite por email, `400`, red y doble clic.
