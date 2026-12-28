@@ -45,4 +45,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
-- Spec 004: **T1–T2 completadas** (Vitest/jsdom con setup que bloquea `fetch` real; `ApiClient` con base `/api/v1`, query params, timeout 15 s, `ApiRequestError` uniforme por `code`/HTTP con `errors[]`/`suggestedSlot`, catálogo en español y cancelación `AbortSignal` propagada); próxima tarea: T3.
+- Spec 004: **T1–T3 completadas** (Vitest/jsdom y `ApiClient`/errores base; `dateTime` con `Intl.DateTimeFormat('es-ES', { timeZone })`, UTC explícito, DST y rango local de 7 días; `labels` en español reexporta el catálogo central de errores); próxima tarea: T4.

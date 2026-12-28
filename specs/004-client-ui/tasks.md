@@ -32,7 +32,7 @@
 
 ## T3 — Formateo temporal UTC/zona del recurso, etiquetas en español y DST
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/shared/utils/dateTime.test.ts` y `client/src/shared/utils/labels.test.ts` cubriendo UTC→zona IANA del recurso, UTC explícito, horario semanal, rangos por defecto, DST, cuenta regresiva y traducción de estados/eventos/tipos/errores.
