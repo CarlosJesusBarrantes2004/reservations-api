@@ -1,4 +1,4 @@
-import { act, screen, within } from '@testing-library/react'
+import { act, fireEvent, screen, waitFor, within } from '@testing-library/react'
 import userEvent from '@testing-library/user-event'
 import { beforeEach, describe, expect, it, vi } from 'vitest'
 import { ApiRequestError } from '../../../shared/api/errors'
@@ -8,17 +8,33 @@ import type {
 } from '../../../shared/api/types'
 import {
   BOOKING_ID,
+  createAvailability,
   createBooking as createBookingFixture,
   createResource,
+  createSlotAvailability,
+  END_INSTANT,
+  INSTANT,
   RESOURCE_ID,
+  SECOND_END_INSTANT,
+  SECOND_INSTANT,
 } from '../../../test/fixtures'
 import { renderApp } from '../../../test/renderApp'
 import { getResource } from '../../resources/api/resourcesApi'
-import { getBooking } from '../api/bookingsApi'
+import {
+  cancel,
+  confirm,
+  getAvailability,
+  getBooking,
+  reschedule,
+} from '../api/bookingsApi'
 import { BookingDetailPage } from './BookingDetailPage'
 
 vi.mock('../api/bookingsApi', () => ({
   getBooking: vi.fn(),
+  confirm: vi.fn(),
+  cancel: vi.fn(),
+  reschedule: vi.fn(),
+  getAvailability: vi.fn(),
 }))
 
 vi.mock('../../resources/api/resourcesApi', () => ({
@@ -27,6 +43,13 @@ vi.mock('../../resources/api/resourcesApi', () => ({
 
 const getBookingMock = vi.mocked(getBooking)
 const getResourceMock = vi.mocked(getResource)
+const confirmMock = vi.mocked(confirm)
+const cancelMock = vi.mocked(cancel)
+const rescheduleMock = vi.mocked(reschedule)
+const getAvailabilityMock = vi.mocked(getAvailability)
+
+const THIRD_START = '2027-01-10T12:00:00Z'
+const THIRD_END = '2027-01-10T13:00:00Z'
 
 function deferred<T>() {
   let resolve!: (value: T) => void
@@ -67,10 +90,40 @@ function confirmedBooking(
   })
 }
 
+function findAlertByTitle(title: string): HTMLElement {
+  const titleElement = screen.getByText(title)
+  const alert = titleElement.closest('[role="alert"]')
+  if (!(alert instanceof HTMLElement)) {
+    throw new Error(`No se encontró el aviso "${title}".`)
+  }
+  return alert
+}
+
+function rescheduleAvailability() {
+  return createAvailability({
+    slots: [
+      createSlotAvailability({
+        startAt: SECOND_INSTANT,
+        endAt: SECOND_END_INSTANT,
+        available: true,
+      }),
+      createSlotAvailability({
+        startAt: THIRD_START,
+        endAt: THIRD_END,
+        available: true,
+      }),
+    ],
+  })
+}
+
 describe('BookingDetailPage', () => {
   beforeEach(() => {
     getBookingMock.mockReset()
     getResourceMock.mockReset()
+    confirmMock.mockReset()
+    cancelMock.mockReset()
+    rescheduleMock.mockReset()
+    getAvailabilityMock.mockReset()
   })
 
   it('carga recurso y reserva en contexto y muestra el detalle en hora local con cuenta regresiva y enlaces', async () => {
@@ -462,5 +515,875 @@ describe('BookingDetailPage', () => {
       }),
     ).toBeInTheDocument()
     expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+  })
+
+  it('confirma una reserva PENDING con email, bloquea doble envío y actualiza con la respuesta del servidor', async () => {
+    const pending = createBookingFixture({
+      status: 'PENDING',
+      expiresAt: futureExpiresAt(),
+    })
+    const confirmRequest = deferred<BookingResponse>()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(pending)
+    confirmMock.mockReturnValue(confirmRequest.promise)
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: `Reserva ${BOOKING_ID}`,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Confirmar reserva' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Cancelar reserva' }),
+    ).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    const emailInput = screen.getByLabelText(/^Email registrado/)
+    expect(emailInput).toBeRequired()
+    await user.type(emailInput, 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+    expect(confirmMock).toHaveBeenCalledWith(BOOKING_ID, {
+      email: 'ana@example.com',
+    })
+    expect(
+      screen.getByRole('button', { name: 'Confirmando reserva…' }),
+    ).toBeDisabled()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Procesando confirmación…',
+    )
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+    expect(screen.queryByText('Reserva confirmada')).not.toBeInTheDocument()
+
+    fireEvent.submit(
+      screen.getByRole('button', { name: 'Confirmando reserva…' }).closest(
+        'form',
+      )!,
+    )
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+
+    const confirmed = confirmedBooking()
+    await act(async () => {
+      confirmRequest.resolve(confirmed)
+    })
+
+    expect(await screen.findByText('Reserva confirmada')).toBeInTheDocument()
+    expect(screen.getAllByText('CONFIRMADA')).toHaveLength(1)
+    expect(screen.queryByText('PENDIENTE')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Cancelar reserva' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    ).toBeInTheDocument()
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('asocia el 400 de email al campo, conserva el valor introducido y no cambia el estado', async () => {
+    const pending = createBookingFixture({
+      status: 'PENDING',
+      expiresAt: futureExpiresAt(),
+    })
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(pending)
+    confirmMock.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'EMAIL_MISMATCH',
+        errors: [
+          {
+            field: 'email',
+            message: 'El email no coincide con el registrado para la reserva.',
+          },
+        ],
+      }),
+    )
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+    const emailInput = screen.getByLabelText(/^Email registrado/)
+    await user.type(emailInput, 'otra@example.com')
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    const alert = await waitFor(() =>
+      findAlertByTitle('No se pudo confirmar la reserva'),
+    )
+
+    expect(alert).toHaveTextContent(
+      'El email no coincide con el registrado para la reserva.',
+    )
+    expect(alert).not.toHaveTextContent('EMAIL_MISMATCH')
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveAccessibleDescription(
+      /El email no coincide con el registrado para la reserva\./,
+    )
+    expect(emailInput).toHaveValue('otra@example.com')
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+    expect(screen.queryByText('Reserva confirmada')).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Confirmar reserva' }),
+    ).toBeEnabled()
+    expect(confirmMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('cancela con email y confirmación explícita, evita envíos duplicados y muestra el estado resultante', async () => {
+    const pending = createBookingFixture({
+      status: 'PENDING',
+      expiresAt: futureExpiresAt(),
+    })
+    const cancelRequest = deferred<BookingResponse>()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(pending)
+    cancelMock.mockReturnValue(cancelRequest.promise)
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(screen.getByRole('button', { name: 'Cancelar reserva' }))
+
+    const emailInput = screen.getByLabelText(/^Email registrado/)
+    await user.type(emailInput, 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Cancelar reserva' }))
+
+    expect(cancelMock).not.toHaveBeenCalled()
+    const firstDialog = screen.getByRole('dialog')
+    expect(
+      within(firstDialog).getByText('¿Cancelar esta reserva?'),
+    ).toBeInTheDocument()
+    expect(firstDialog).toHaveTextContent(
+      '10/01/2027 10:00–11:00 (Europe/Madrid)',
+    )
+
+    await user.click(
+      within(firstDialog).getByRole('button', {
+        name: 'No, mantener reserva',
+      }),
+    )
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(emailInput).toHaveValue('ana@example.com')
+    expect(cancelMock).not.toHaveBeenCalled()
+
+    await user.click(screen.getByRole('button', { name: 'Cancelar reserva' }))
+    const dialog = screen.getByRole('dialog')
+    await user.click(
+      within(dialog).getByRole('button', { name: 'Sí, cancelar reserva' }),
+    )
+
+    expect(cancelMock).toHaveBeenCalledTimes(1)
+    expect(cancelMock).toHaveBeenCalledWith(BOOKING_ID, {
+      email: 'ana@example.com',
+    })
+    expect(
+      within(dialog).getByRole('button', { name: 'Procesando…' }),
+    ).toBeDisabled()
+    expect(
+      within(dialog).getByRole('button', { name: 'No, mantener reserva' }),
+    ).toBeDisabled()
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+    expect(screen.queryByText('Reserva cancelada')).not.toBeInTheDocument()
+
+    fireEvent.click(
+      within(dialog).getByRole('button', { name: 'Procesando…' }),
+    )
+    expect(cancelMock).toHaveBeenCalledTimes(1)
+
+    const cancelled = createBookingFixture({
+      status: 'CANCELLED',
+      expiresAt: null,
+      cancelledAt: '2027-01-09T09:20:00Z',
+    })
+    await act(async () => {
+      cancelRequest.resolve(cancelled)
+    })
+
+    expect(await screen.findByText('Reserva cancelada')).toBeInTheDocument()
+    expect(screen.getAllByText('CANCELADA')).toHaveLength(1)
+    expect(screen.queryByText('PENDIENTE')).not.toBeInTheDocument()
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Cancelar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Reprogramación no disponible')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'La reserva está cancelada y ya no se puede reprogramar.',
+      ),
+    ).toBeInTheDocument()
+    expect(cancelMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ante 409 de estado actualiza la reserva con el estado real del servidor y conserva el aviso', async () => {
+    const pending = createBookingFixture({
+      status: 'PENDING',
+      expiresAt: futureExpiresAt(),
+    })
+    const expired = createBookingFixture({
+      status: 'EXPIRED',
+      expiresAt: '2027-01-09T09:05:00Z',
+      expiredAt: '2027-01-09T10:00:00Z',
+    })
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(expired)
+    confirmMock.mockRejectedValue(
+      new ApiRequestError({ status: 409, code: 'BOOKING_EXPIRED' }),
+    )
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+    await user.type(screen.getByLabelText(/^Email registrado/), 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    expect(await screen.findByText('VENCIDA')).toBeInTheDocument()
+    expect(getBookingMock).toHaveBeenCalledTimes(2)
+    expect(screen.queryByText('PENDIENTE')).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Cancelar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(screen.queryByText('Reserva confirmada')).not.toBeInTheDocument()
+    expect(screen.getByText('Reprogramación no disponible')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'La reserva ha vencido y ya no se puede reprogramar.',
+      ),
+    ).toBeInTheDocument()
+
+    const alert = findAlertByTitle('La reserva ha vencido')
+    expect(alert).toHaveTextContent(
+      'La reserva ha vencido y ya no admite esta acción.',
+    )
+    expect(alert).not.toHaveTextContent('BOOKING_EXPIRED')
+  })
+
+  it('ante error de red al confirmar no asume el estado, permite actualizar el detalle y reintentar', async () => {
+    const pending = createBookingFixture({
+      status: 'PENDING',
+      expiresAt: futureExpiresAt(),
+    })
+    const confirmed = confirmedBooking()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock
+      .mockResolvedValueOnce(pending)
+      .mockResolvedValueOnce(pending)
+    confirmMock
+      .mockRejectedValueOnce(
+        new ApiRequestError({ status: null, code: 'NETWORK_ERROR' }),
+      )
+      .mockResolvedValueOnce(confirmed)
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+    await user.type(screen.getByLabelText(/^Email registrado/), 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    const alert = await waitFor(() =>
+      findAlertByTitle('No se pudo confirmar el resultado'),
+    )
+
+    expect(alert).toHaveTextContent(
+      'No se pudo conectar con el servicio. Comprueba tu conexión e inténtalo de nuevo.',
+    )
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+    expect(screen.queryByText('Reserva confirmada')).not.toBeInTheDocument()
+    expect(screen.getByLabelText(/^Email registrado/)).toHaveValue(
+      'ana@example.com',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Confirmar reserva' }),
+    ).toBeEnabled()
+
+    await user.click(
+      within(alert).getByRole('button', { name: 'Actualizar reserva' }),
+    )
+
+    await waitFor(() => expect(getBookingMock).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(screen.queryByRole('alert')).not.toBeInTheDocument(),
+    )
+    expect(
+      await screen.findByRole('button', { name: 'Confirmar reserva' }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('PENDIENTE')).toBeInTheDocument()
+
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+    await user.type(screen.getByLabelText(/^Email registrado/), 'ana@example.com')
+    await user.click(screen.getByRole('button', { name: 'Confirmar reserva' }))
+
+    expect(await screen.findByText('Reserva confirmada')).toBeInTheDocument()
+    expect(screen.getByText('CONFIRMADA')).toBeInTheDocument()
+    expect(confirmMock).toHaveBeenCalledTimes(2)
+    expect(confirmMock.mock.calls[0]).toEqual(confirmMock.mock.calls[1])
+  })
+
+  it('reprograma una reserva CONFIRMED en contexto: compara turnos, bloquea doble envío y actualiza con la respuesta', async () => {
+    const original = confirmedBooking()
+    const rescheduleRequest = deferred<BookingResponse>()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(original)
+    getAvailabilityMock.mockResolvedValue(rescheduleAvailability())
+    rescheduleMock.mockReturnValue(rescheduleRequest.promise)
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 2,
+        name: 'Reprogramar reserva',
+      }),
+    ).toBeInTheDocument()
+    await waitFor(() =>
+      expect(getAvailabilityMock).toHaveBeenCalledWith(
+        RESOURCE_ID,
+        '2027-01-10',
+        '2027-01-16',
+        expect.any(AbortSignal),
+      ),
+    )
+    const panel = screen.getByRole('region', { name: 'Reprogramar reserva' })
+    expect(within(panel).getByText('Turno original')).toBeInTheDocument()
+    expect(
+      within(panel).getByText('10/01/2027 10:00–11:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    expect(
+      within(panel).getByText('Selecciona un turno libre'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      await within(panel).findByRole('button', { name: /12:00–13:00/ }),
+    )
+    expect(
+      within(panel).getByText('10/01/2027 12:00–13:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+
+    await user.type(
+      within(panel).getByLabelText(/^Email registrado/),
+      'ana@example.com',
+    )
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+    expect(rescheduleMock).toHaveBeenCalledWith(BOOKING_ID, {
+      startAt: SECOND_INSTANT,
+      email: 'ana@example.com',
+    })
+    const submitButton = within(panel).getByRole('button', {
+      name: 'Reprogramando reserva…',
+    })
+    expect(submitButton).toBeDisabled()
+    expect(within(panel).getByRole('status')).toHaveTextContent(
+      'Procesando reprogramación…',
+    )
+    fireEvent.submit(submitButton.closest('form')!)
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+
+    const detailArticle = screen
+      .getByRole('heading', { name: 'Información de la reserva' })
+      .closest('article')!
+    expect(
+      within(detailArticle).getByText(
+        '10/01/2027 10:00–11:00 (Europe/Madrid)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(detailArticle).queryByText(
+        '10/01/2027 12:00–13:00 (Europe/Madrid)',
+      ),
+    ).not.toBeInTheDocument()
+
+    const updated = confirmedBooking({
+      startAt: SECOND_INSTANT,
+      endAt: SECOND_END_INSTANT,
+      previousStartAt: INSTANT,
+      previousEndAt: END_INSTANT,
+      reprogrammedAt: '2027-01-09T10:30:00Z',
+    })
+    await act(async () => {
+      rescheduleRequest.resolve(updated)
+    })
+
+    expect(await screen.findByText('Reserva reprogramada')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('heading', {
+        level: 2,
+        name: 'Reprogramar reserva',
+      }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByText('10/01/2027 12:00–13:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    const previousSlot = screen.getByRole('region', {
+      name: 'Turno anterior',
+    })
+    expect(
+      within(previousSlot).getByText(
+        '10/01/2027 10:00–11:00 (Europe/Madrid)',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.getAllByText('CONFIRMADA')).toHaveLength(1)
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('ante 409 de reprogramación muestra suggestedSlot local, conserva el turno original y lo precarga sin autoenvío', async () => {
+    const original = confirmedBooking()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(original)
+    getAvailabilityMock.mockResolvedValue(rescheduleAvailability())
+    rescheduleMock
+      .mockRejectedValueOnce(
+        new ApiRequestError({
+          status: 409,
+          code: 'SLOT_NOT_AVAILABLE',
+          suggestedSlot: { startAt: THIRD_START, endAt: THIRD_END },
+        }),
+      )
+      .mockRejectedValueOnce(
+        new ApiRequestError({ status: 409, code: 'SLOT_NOT_AVAILABLE' }),
+      )
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+    const panel = await screen.findByRole('region', {
+      name: 'Reprogramar reserva',
+    })
+    await user.click(
+      await within(panel).findByRole('button', { name: /12:00–13:00/ }),
+    )
+    await user.type(
+      within(panel).getByLabelText(/^Email registrado/),
+      'ana@example.com',
+    )
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    const alert = await waitFor(() =>
+      findAlertByTitle('El turno ya no está disponible'),
+    )
+
+    expect(alert).toHaveTextContent(
+      'El turno seleccionado ya no está disponible.',
+    )
+    expect(alert).toHaveTextContent(
+      'Sugerencia informativa (no garantizada): 10/01/2027 13:00–14:00 (Europe/Madrid)',
+    )
+    expect(alert).not.toHaveTextContent('SLOT_NOT_AVAILABLE')
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+    const detailArticle = screen
+      .getByRole('heading', { name: 'Información de la reserva' })
+      .closest('article')!
+    expect(
+      within(detailArticle).getByText(
+        '10/01/2027 10:00–11:00 (Europe/Madrid)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(detailArticle).queryByRole('region', { name: 'Turno anterior' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('CONFIRMADA')).toBeInTheDocument()
+
+    await user.click(
+      within(alert).getByRole('button', {
+        name: 'Actualizar disponibilidad',
+      }),
+    )
+    await waitFor(() => expect(getAvailabilityMock).toHaveBeenCalledTimes(2))
+    expect(
+      await within(panel).findByRole('button', { name: /12:00–13:00/ }),
+    ).toBeInTheDocument()
+    expect(
+      screen.getByText('El turno ya no está disponible'),
+    ).toBeInTheDocument()
+
+    await user.click(
+      within(alert).getByRole('button', {
+        name: 'Seleccionar turno sugerido',
+      }),
+    )
+
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+    expect(
+      screen.queryByText('El turno ya no está disponible'),
+    ).not.toBeInTheDocument()
+    expect(
+      within(panel).getByText('10/01/2027 13:00–14:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    expect(within(panel).getByLabelText(/^Email registrado/)).toHaveValue(
+      'ana@example.com',
+    )
+
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+    const nextAlert = await waitFor(() =>
+      findAlertByTitle('El turno ya no está disponible'),
+    )
+    expect(rescheduleMock).toHaveBeenCalledTimes(2)
+    expect(rescheduleMock).toHaveBeenLastCalledWith(BOOKING_ID, {
+      startAt: THIRD_START,
+      email: 'ana@example.com',
+    })
+    expect(
+      within(nextAlert).queryByText(/Sugerencia informativa/),
+    ).not.toBeInTheDocument()
+    expect(
+      within(nextAlert).queryByRole('button', {
+        name: 'Seleccionar turno sugerido',
+      }),
+    ).not.toBeInTheDocument()
+  })
+
+  it('muestra éxito idempotente al reprogramar al mismo turno sin presentarlo como cambiado', async () => {
+    const original = confirmedBooking()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(original)
+    getAvailabilityMock.mockResolvedValue(
+      createAvailability({
+        slots: [
+          createSlotAvailability({
+            startAt: INSTANT,
+            endAt: END_INSTANT,
+            available: true,
+          }),
+        ],
+      }),
+    )
+    rescheduleMock.mockResolvedValue(original)
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+    const panel = await screen.findByRole('region', {
+      name: 'Reprogramar reserva',
+    })
+    await user.click(
+      await within(panel).findByRole('button', { name: /10:00–11:00/ }),
+    )
+    await user.type(
+      within(panel).getByLabelText(/^Email registrado/),
+      'ana@example.com',
+    )
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    expect(
+      await screen.findByText('La reserva mantiene el turno seleccionado.'),
+    ).toBeInTheDocument()
+    expect(screen.getByText('Turno sin cambios')).toBeInTheDocument()
+    expect(screen.getAllByText('CONFIRMADA')).toHaveLength(1)
+    expect(
+      screen.getByText('10/01/2027 10:00–11:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('region', { name: 'Turno anterior' }),
+    ).not.toBeInTheDocument()
+    expect(rescheduleMock).toHaveBeenCalledWith(BOOKING_ID, {
+      startAt: INSTANT,
+      email: 'ana@example.com',
+    })
+  })
+
+  it('ante error de red al reprogramar no asume el cambio, conserva el turno original y permite actualizar el detalle', async () => {
+    const original = confirmedBooking()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(original)
+    getAvailabilityMock.mockResolvedValue(rescheduleAvailability())
+    rescheduleMock.mockRejectedValue(
+      new ApiRequestError({ status: null, code: 'NETWORK_ERROR' }),
+    )
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+    const panel = await screen.findByRole('region', {
+      name: 'Reprogramar reserva',
+    })
+    await user.click(
+      await within(panel).findByRole('button', { name: /12:00–13:00/ }),
+    )
+    await user.type(
+      within(panel).getByLabelText(/^Email registrado/),
+      'ana@example.com',
+    )
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    const alert = await waitFor(() =>
+      findAlertByTitle('No se pudo confirmar el resultado'),
+    )
+
+    expect(alert).toHaveTextContent(
+      'No se pudo conectar con el servicio. Comprueba tu conexión e inténtalo de nuevo.',
+    )
+    const detailArticle = screen
+      .getByRole('heading', { name: 'Información de la reserva' })
+      .closest('article')!
+    expect(
+      within(detailArticle).getByText(
+        '10/01/2027 10:00–11:00 (Europe/Madrid)',
+      ),
+    ).toBeInTheDocument()
+    expect(
+      within(detailArticle).queryByText(
+        '10/01/2027 12:00–13:00 (Europe/Madrid)',
+      ),
+    ).not.toBeInTheDocument()
+    expect(
+      within(detailArticle).queryByRole('region', { name: 'Turno anterior' }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('CONFIRMADA')).toBeInTheDocument()
+    expect(screen.queryByText('Reserva reprogramada')).not.toBeInTheDocument()
+    expect(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    ).toBeEnabled()
+    expect(
+      within(panel).getByLabelText(/^Email registrado/),
+    ).toHaveValue('ana@example.com')
+
+    await user.click(
+      within(alert).getByRole('button', { name: 'Actualizar reserva' }),
+    )
+
+    await waitFor(() => expect(getBookingMock).toHaveBeenCalledTimes(2))
+    await waitFor(() =>
+      expect(
+        screen.queryByRole('region', { name: 'Reprogramar reserva' }),
+      ).not.toBeInTheDocument(),
+    )
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(
+      screen.getByText('10/01/2027 10:00–11:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('asocia errores 400 de reprogramación al campo email y conserva el turno destino elegido', async () => {
+    const original = confirmedBooking()
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(original)
+    getAvailabilityMock.mockResolvedValue(rescheduleAvailability())
+    rescheduleMock.mockRejectedValue(
+      new ApiRequestError({
+        status: 400,
+        code: 'VALIDATION_ERROR',
+        message: 'Revisa los datos de la reprogramación.',
+        errors: [
+          { field: 'email', message: 'El email no es válido para el servidor.' },
+          { field: 'startAt', message: 'El turno destino no es válido.' },
+        ],
+      }),
+    )
+    const user = userEvent.setup()
+
+    renderContextualPage()
+
+    await screen.findByRole('heading', {
+      level: 1,
+      name: `Reserva ${BOOKING_ID}`,
+    })
+    await user.click(
+      screen.getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+    const panel = await screen.findByRole('region', {
+      name: 'Reprogramar reserva',
+    })
+    await user.click(
+      await within(panel).findByRole('button', { name: /12:00–13:00/ }),
+    )
+    const emailInput = within(panel).getByLabelText(/^Email registrado/)
+    await user.type(emailInput, 'ana@example.com')
+    await user.click(
+      within(panel).getByRole('button', { name: 'Reprogramar reserva' }),
+    )
+
+    const alert = await waitFor(() =>
+      findAlertByTitle('No se pudo reprogramar la reserva'),
+    )
+
+    expect(alert).toHaveTextContent(
+      'Revisa los datos de la reprogramación. El turno destino no es válido.',
+    )
+    expect(alert).not.toHaveTextContent('VALIDATION_ERROR')
+    expect(emailInput).toHaveAttribute('aria-invalid', 'true')
+    expect(emailInput).toHaveAccessibleDescription(
+      /El email no es válido para el servidor\./,
+    )
+    expect(emailInput).toHaveValue('ana@example.com')
+    expect(
+      within(panel).getByText('10/01/2027 12:00–13:00 (Europe/Madrid)'),
+    ).toBeInTheDocument()
+    const detailArticle = screen
+      .getByRole('heading', { name: 'Información de la reserva' })
+      .closest('article')!
+    expect(
+      within(detailArticle).getByText(
+        '10/01/2027 10:00–11:00 (Europe/Madrid)',
+      ),
+    ).toBeInTheDocument()
+    expect(screen.queryByText('Reserva reprogramada')).not.toBeInTheDocument()
+    expect(rescheduleMock).toHaveBeenCalledTimes(1)
+  })
+
+  it('no ofrece acciones ni reprogramación en una reserva cancelada y explica el motivo', async () => {
+    getResourceMock.mockResolvedValue(createResource())
+    getBookingMock.mockResolvedValue(
+      createBookingFixture({
+        status: 'CANCELLED',
+        expiresAt: null,
+        cancelledAt: '2027-01-09T09:15:00Z',
+      }),
+    )
+
+    renderContextualPage()
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: `Reserva ${BOOKING_ID}`,
+      }),
+    ).toBeInTheDocument()
+    expect(screen.getByText('CANCELADA')).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Cancelar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /reprogramar/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByText('Reprogramación no disponible')).toBeInTheDocument()
+    expect(
+      screen.getByText(
+        'La reserva está cancelada y ya no se puede reprogramar.',
+      ),
+    ).toBeInTheDocument()
+  })
+
+  it('limita las acciones cuando el recurso está inactivo y explica que no se puede reprogramar', async () => {
+    getResourceMock.mockResolvedValue(createResource({ active: false }))
+    getBookingMock.mockResolvedValue(confirmedBooking())
+
+    renderContextualPage()
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: `Reserva ${BOOKING_ID}`,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /reprogramar/i }),
+    ).not.toBeInTheDocument()
+    expect(screen.getByRole('status')).toHaveTextContent(
+      'Tampoco está disponible la reprogramación mientras el recurso permanezca inactivo.',
+    )
+    expect(
+      screen.getByRole('button', { name: 'Cancelar reserva' }),
+    ).toBeInTheDocument()
+  })
+
+  it('oculta la confirmación en un recurso inactivo pero mantiene disponible la cancelación', async () => {
+    getResourceMock.mockResolvedValue(createResource({ active: false }))
+    getBookingMock.mockResolvedValue(
+      createBookingFixture({
+        status: 'PENDING',
+        expiresAt: futureExpiresAt(),
+      }),
+    )
+
+    renderContextualPage()
+
+    expect(
+      await screen.findByRole('heading', {
+        level: 1,
+        name: `Reserva ${BOOKING_ID}`,
+      }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: 'Confirmar reserva' }),
+    ).not.toBeInTheDocument()
+    expect(
+      screen.getByRole('button', { name: 'Cancelar reserva' }),
+    ).toBeInTheDocument()
+    expect(
+      screen.queryByRole('button', { name: /reprogramar/i }),
+    ).not.toBeInTheDocument()
   })
 })

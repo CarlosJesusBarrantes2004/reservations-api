@@ -190,7 +190,7 @@
 
 ## T16 — Acciones de confirmar, cancelar y reprogramar con idempotencia y conflictos
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar primero `client/src/features/bookings/pages/BookingDetailPage.test.tsx` añadiendo confirmar/cancelar con email y diálogo, idempotencia, `400`/`409`, reprogramación con `suggestedSlot` y conservación del turno original, doble clic y red sin asumir estado.

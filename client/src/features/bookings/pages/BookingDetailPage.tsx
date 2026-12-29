@@ -1,6 +1,14 @@
+import { useState } from 'react'
 import { Link, useParams } from 'react-router-dom'
-import { ApiRequestError, getErrorMessage } from '../../../shared/api/errors'
-import type { ResourceResponse } from '../../../shared/api/types'
+import {
+  ApiRequestError,
+  ERROR_MESSAGES,
+  getErrorMessage,
+} from '../../../shared/api/errors'
+import type {
+  BookingResponse,
+  ResourceResponse,
+} from '../../../shared/api/types'
 import { FeedbackBanner } from '../../../shared/components/FeedbackBanner'
 import {
   ErrorState,
@@ -11,9 +19,20 @@ import { StatusBadge } from '../../../shared/components/StatusBadge'
 import { useApiQuery } from '../../../shared/hooks/useApiQuery'
 import { getResource } from '../../resources/api/resourcesApi'
 import { getBooking } from '../api/bookingsApi'
+import { BookingActions } from '../components/BookingActions'
 import { BookingCountdown } from '../components/BookingCountdown'
 import { BookingDetails } from '../components/BookingDetails'
+import { ReschedulePanel } from '../components/ReschedulePanel'
 import '../bookings.css'
+
+interface PageFeedback {
+  variant: 'success' | 'error'
+  title: string
+  message: string
+  canRefresh?: boolean
+}
+
+type BookingAction = 'confirm' | 'cancel'
 
 export function BookingDetailPage() {
   const { resourceId, bookingId } = useParams<{
@@ -21,6 +40,12 @@ export function BookingDetailPage() {
     bookingId: string
   }>()
   const isContextual = Boolean(resourceId)
+
+  const [bookingOverride, setBookingOverride] =
+    useState<BookingResponse | null>(null)
+  const [bookingExpired, setBookingExpired] = useState(false)
+  const [showReschedule, setShowReschedule] = useState(false)
+  const [pageFeedback, setPageFeedback] = useState<PageFeedback | null>(null)
 
   const bookingQuery = useApiQuery((signal) => {
     if (!bookingId) {
@@ -71,7 +96,7 @@ export function BookingDetailPage() {
     )
   }
 
-  const booking = bookingQuery.data
+  const booking = bookingOverride ?? bookingQuery.data
   if (!booking) {
     return null
   }
@@ -82,6 +107,78 @@ export function BookingDetailPage() {
     resource && resourceId
       ? `/resources/${resourceId}/bookings/${booking.id}/history`
       : `/bookings/${booking.id}/history`
+
+  const canConfirm = booking.status === 'PENDING' && (!resource || resource.active)
+  const canCancel =
+    booking.status === 'PENDING' || booking.status === 'CONFIRMED'
+  const canReschedule = Boolean(
+    resource && resource.active && booking.status === 'CONFIRMED',
+  )
+  const rescheduleUnavailableReason =
+    booking.status === 'CANCELLED'
+      ? 'La reserva está cancelada y ya no se puede reprogramar.'
+      : booking.status === 'EXPIRED'
+        ? 'La reserva ha vencido y ya no se puede reprogramar.'
+        : null
+
+  const refreshBooking = () => {
+    setBookingOverride(null)
+    setShowReschedule(false)
+    setBookingExpired(false)
+    setPageFeedback(null)
+    bookingQuery.reload()
+  }
+
+  const handleActionSuccess = (
+    updated: BookingResponse,
+    action: BookingAction,
+  ) => {
+    setBookingOverride(updated)
+    setShowReschedule(false)
+    setBookingExpired(false)
+    setPageFeedback(
+      action === 'confirm'
+        ? {
+            variant: 'success',
+            title: 'Reserva confirmada',
+            message: 'La reserva quedó confirmada con la respuesta del servidor.',
+          }
+        : {
+            variant: 'success',
+            title: 'Reserva cancelada',
+            message: 'La reserva quedó cancelada con la respuesta del servidor.',
+          },
+    )
+  }
+
+  const handleActionConflict = (error: ApiRequestError) => {
+    setBookingOverride(null)
+    setShowReschedule(false)
+    setBookingExpired(false)
+    setPageFeedback(getConflictFeedback(error))
+    bookingQuery.reload()
+  }
+
+  const handleRescheduleSuccess = (updated: BookingResponse) => {
+    const sameSlot =
+      updated.startAt === booking.startAt && updated.endAt === booking.endAt
+    setBookingOverride(updated)
+    setShowReschedule(false)
+    setBookingExpired(false)
+    setPageFeedback(
+      sameSlot
+        ? {
+            variant: 'success',
+            title: 'Turno sin cambios',
+            message: 'La reserva mantiene el turno seleccionado.',
+          }
+        : {
+            variant: 'success',
+            title: 'Reserva reprogramada',
+            message: 'La reserva se actualizó con el nuevo turno.',
+          },
+    )
+  }
 
   return (
     <section
@@ -133,16 +230,38 @@ export function BookingDetailPage() {
         </div>
       </header>
 
+      {pageFeedback ? (
+        <FeedbackBanner
+          variant={pageFeedback.variant}
+          title={pageFeedback.title}
+        >
+          <p>{pageFeedback.message}</p>
+          {pageFeedback.canRefresh ? (
+            <div className="booking-actions__refresh">
+              <button
+                type="button"
+                className="button button--secondary"
+                onClick={refreshBooking}
+              >
+                Actualizar reserva
+              </button>
+            </div>
+          ) : null}
+        </FeedbackBanner>
+      ) : null}
+
       {resource && !resource.active ? (
         <FeedbackBanner variant="info" title="Recurso inactivo">
           <p>
             El recurso está inactivo. Puedes consultar el detalle y el historial
-            de la reserva; las acciones no permitidas quedan limitadas.
+            de la reserva; las acciones no permitidas quedan limitadas. Tampoco
+            está disponible la reprogramación mientras el recurso permanezca
+            inactivo.
           </p>
         </FeedbackBanner>
       ) : null}
 
-      {!resource ? (
+      {!isContextual ? (
         <FeedbackBanner variant="info" title="Reprogramación no disponible">
           <p>
             El acceso directo no tiene contexto del recurso, por lo que la
@@ -152,6 +271,12 @@ export function BookingDetailPage() {
           <Link className="button button--secondary" to="/resources">
             Ir al listado de recursos
           </Link>
+        </FeedbackBanner>
+      ) : null}
+
+      {isContextual && resource && rescheduleUnavailableReason ? (
+        <FeedbackBanner variant="info" title="Reprogramación no disponible">
+          <p>{rescheduleUnavailableReason}</p>
         </FeedbackBanner>
       ) : null}
 
@@ -166,17 +291,98 @@ export function BookingDetailPage() {
           <BookingCountdown
             expiresAt={booking.expiresAt}
             timezone={timezone}
+            onExpiredChange={setBookingExpired}
           />
         </section>
       ) : null}
 
+      {canConfirm || canCancel ? (
+        <BookingActions
+          booking={booking}
+          timezone={timezone}
+          canConfirm={canConfirm}
+          canCancel={canCancel}
+          confirmExpired={bookingExpired}
+          onSuccess={handleActionSuccess}
+          onConflict={handleActionConflict}
+          onRefreshBooking={refreshBooking}
+        />
+      ) : null}
+
+      {showReschedule && canReschedule && resource ? (
+        <ReschedulePanel
+          booking={booking}
+          resource={resource}
+          onSuccess={handleRescheduleSuccess}
+          onStateConflict={handleActionConflict}
+          onRefreshBooking={refreshBooking}
+          onCancel={() => setShowReschedule(false)}
+        />
+      ) : null}
+
       <div className="booking-detail-page__actions">
+        {canReschedule && !showReschedule ? (
+          <button
+            type="button"
+            className="button button--secondary"
+            onClick={() => setShowReschedule(true)}
+          >
+            Reprogramar reserva
+          </button>
+        ) : null}
         <Link className="button button--primary" to={historyPath}>
           Ver historial
         </Link>
       </div>
     </section>
   )
+}
+
+function getConflictFeedback(error: ApiRequestError): PageFeedback {
+  switch (error.code) {
+    case 'BOOKING_EXPIRED':
+      return {
+        variant: 'error',
+        title: 'La reserva ha vencido',
+        message: ERROR_MESSAGES.BOOKING_EXPIRED,
+        canRefresh: true,
+      }
+    case 'BOOKING_ALREADY_STARTED':
+      return {
+        variant: 'error',
+        title: 'La reserva ya ha comenzado',
+        message: ERROR_MESSAGES.BOOKING_ALREADY_STARTED,
+        canRefresh: true,
+      }
+    case 'INVALID_BOOKING_STATE':
+      return {
+        variant: 'error',
+        title: 'Estado de la reserva no permitido',
+        message: ERROR_MESSAGES.INVALID_BOOKING_STATE,
+        canRefresh: true,
+      }
+    case 'RESOURCE_INACTIVE':
+      return {
+        variant: 'error',
+        title: 'Recurso inactivo',
+        message: ERROR_MESSAGES.RESOURCE_INACTIVE,
+        canRefresh: true,
+      }
+    case 'SLOT_NOT_AVAILABLE':
+      return {
+        variant: 'error',
+        title: 'El turno ya no está disponible',
+        message: ERROR_MESSAGES.SLOT_NOT_AVAILABLE,
+        canRefresh: true,
+      }
+    default:
+      return {
+        variant: 'error',
+        title: 'No se pudo completar la acción',
+        message: getErrorMessage(error.code, error.status, error.message),
+        canRefresh: true,
+      }
+  }
 }
 
 interface BookingLoadErrorProps {
