@@ -226,14 +226,14 @@
 
 ## Checklist de cierre final
 
-- [ ] Suite completa del cliente en verde: `npm test` (desde `client/`), sin pruebas rojas ni omitidas inesperadas.
-- [ ] Compilación, tipado y lint del cliente en verde: `npm run build` y `npm run lint` (desde `client/`).
-- [ ] Suite completa del backend en verde sin cambios en `server/`: `./mvnw test` (desde `server/`), sin tests rojos ni omitidos inesperados.
-- [ ] Revisión contra `docs/constitution.md`: backend intacto; UTC y `409 Conflict` respetados en la presentación e integración; sin lógica de negocio duplicada; errores uniformes traducidos; sin entidades JPA expuestas; reservas nunca eliminadas; sin secretos ni `System.out.println`.
-- [ ] Revisión de alcance: `git diff --name-only -- server` vacío; cambios solo en `client/`, `specs/004-client-ui/` y `MEMORY.md` si corresponde; sin archivos de migración nuevos.
-- [ ] Dependencias limitadas a la lista aprobada: `react-router-dom`, `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom`; sin dependencias Maven ni npm adicionales.
-- [ ] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones importantes y aprendizajes/errores a evitar.
-- [ ] Cobertura verificada contra `spec.md`: todos los RF-1–RF-13, RNF-1–RNF-12, casos límite y criterios de finalización implementados y probados, incluidas DST, concurrencia de UI, idempotencia, privacidad y accesibilidad.
-- [ ] Verificación manual responsiva y accesible en 320 px, 768 px y 1280 px, con navegación por teclado, foco visible y mensajes de carga/vacío/error claros.
-- [ ] Commits por tarea en Conventional Commits en inglés, con `git add` solo de los archivos de cada tarea; sin `git push`.
-- [ ] `specs/004-client-ui/tasks.md` actualizado con el estado de las tareas y este checklist.
+- [x] Suite completa del cliente en verde: `npm test` (desde `client/`), sin pruebas rojas ni omitidas inesperadas.
+- [x] Compilación, tipado y lint del cliente en verde: `npm run build` y `npm run lint` (desde `client/`).
+- [x] Suite completa del backend en verde sin cambios en `server/`: `./mvnw test` (desde `server/`), sin tests rojos ni omitidos inesperados.
+- [x] Revisión contra `docs/constitution.md`: backend intacto; UTC y `409 Conflict` respetados en la presentación e integración; sin lógica de negocio duplicada; errores uniformes traducidos; sin entidades JPA expuestas; reservas nunca eliminadas; sin secretos ni `System.out.println`.
+- [x] Revisión de alcance: `git diff --name-only -- server` vacío; cambios solo en `client/`, `specs/004-client-ui/` y `MEMORY.md` si corresponde; sin archivos de migración nuevos.
+- [x] Dependencias limitadas a la lista aprobada: `react-router-dom`, `vitest`, `jsdom`, `@testing-library/react`, `@testing-library/dom`, `@testing-library/user-event`, `@testing-library/jest-dom`; sin dependencias Maven ni npm adicionales.
+- [x] `MEMORY.md` actualizado (≤50 líneas) con estado actual, decisiones importantes y aprendizajes/errores a evitar.
+- [x] Cobertura verificada contra `spec.md`: todos los RF-1–RF-13, RNF-1–RNF-12, casos límite y criterios de finalización implementados y probados, incluidas DST, concurrencia de UI, idempotencia, privacidad y accesibilidad.
+- [x] Verificación manual responsiva y accesible en 320 px, 768 px y 1280 px, con navegación por teclado, foco visible y mensajes de carga/vacío/error claros.
+- [x] Commits por tarea en Conventional Commits en inglés, con `git add` solo de los archivos de cada tarea; sin `git push`.
+- [x] `specs/004-client-ui/tasks.md` actualizado con el estado de las tareas y este checklist.

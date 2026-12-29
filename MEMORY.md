@@ -47,4 +47,4 @@ Spec 003 (`specs/003-booking-lifecycle/`) **completada (T1–T6 + checklist de c
 ## Próximos pasos
 
 - Spec 003 cerrada tras validación; specs 001, 002 y 003 completas.
-- Spec 004: **T1–T18 completadas**; pendiente checklist de cierre final (validación manual responsiva/accesible y revisión de cierre).
+- Spec 004: **completada (T1–T18 + checklist de cierre)**; validación en verde: cliente 19 archivos/163 tests, build y lint; backend 411 tests sin cambios en `server/`; verificación responsiva/accesible 320/768/1280 px en navegador.
