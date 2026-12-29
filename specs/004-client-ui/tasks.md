@@ -202,7 +202,7 @@
 
 ## T17 — Historial cronológico sin datos personales
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/pages/BookingHistoryPage.test.tsx` con orden estable, todos los tipos de evento, `RESCHEDULED` anterior/nuevo, contexto local vs UTC directo, vacío, `404`, red y ausencia de PII incluso con campos inesperados.

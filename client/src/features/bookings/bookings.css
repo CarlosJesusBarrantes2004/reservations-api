@@ -763,6 +763,172 @@
   background: var(--color-surface-muted);
 }
 
+.booking-history-page {
+  display: flex;
+  flex-direction: column;
+  gap: 1.25rem;
+}
+
+.booking-history-page__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+  gap: 1rem;
+}
+
+.booking-history-page__heading {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+  min-width: 0;
+  max-width: 46rem;
+}
+
+.booking-history-page__booking,
+.booking-history-page__timezone,
+.booking-history-panel__timezone {
+  color: var(--color-muted);
+}
+
+.booking-history-page__nav {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.65rem;
+}
+
+.booking-history-panel {
+  min-width: 0;
+}
+
+.booking-history-panel__header {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.5rem;
+}
+
+.booking-history-timeline {
+  display: flex;
+  flex-direction: column;
+  gap: 0.9rem;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.booking-history-event {
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  min-width: 0;
+  padding: 0.85rem 0.95rem;
+  border: 1px solid var(--color-border);
+  border-left: 4px solid var(--color-border-strong);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+}
+
+.booking-history-event--created {
+  border-left-color: var(--color-info);
+}
+
+.booking-history-event--confirmed {
+  border-left-color: var(--color-success);
+}
+
+.booking-history-event--rescheduled {
+  border-left-color: var(--color-warning);
+}
+
+.booking-history-event--cancelled {
+  border-left-color: var(--color-border-strong);
+}
+
+.booking-history-event--expired {
+  border-left-color: var(--color-danger);
+}
+
+.booking-history-event__header {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.booking-history-event__marker {
+  flex: 0 0 auto;
+  width: 0.65rem;
+  height: 0.65rem;
+  border-radius: var(--radius-pill);
+  background: var(--color-border-strong);
+  box-shadow: 0 0 0 3px var(--color-surface-muted);
+}
+
+.booking-history-event--created .booking-history-event__marker {
+  background: var(--color-info);
+}
+
+.booking-history-event--confirmed .booking-history-event__marker {
+  background: var(--color-success);
+}
+
+.booking-history-event--rescheduled .booking-history-event__marker {
+  background: var(--color-warning);
+}
+
+.booking-history-event--expired .booking-history-event__marker {
+  background: var(--color-danger);
+}
+
+.booking-history-event__title {
+  margin: 0;
+  font-size: 1rem;
+}
+
+.booking-history-event__timestamp {
+  color: var(--color-muted);
+  font-size: 0.9rem;
+}
+
+.booking-history-event__details {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 14rem), 1fr));
+  gap: 0.6rem 0.9rem;
+  margin: 0;
+}
+
+.booking-history-event__detail {
+  min-width: 0;
+  padding: 0.55rem 0.65rem;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-sm);
+  background: var(--color-surface-muted);
+}
+
+.booking-history-event__detail dt {
+  color: var(--color-muted);
+  font-size: 0.78rem;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.04em;
+}
+
+.booking-history-event__detail dd {
+  margin: 0.18rem 0 0;
+  overflow-wrap: anywhere;
+}
+
+.booking-history-event__detail--previous {
+  border-left: 3px solid var(--color-border-strong);
+}
+
+.booking-history-event__detail--new {
+  border-left: 3px solid var(--color-success);
+  background: var(--color-success-bg);
+}
+
 @media (max-width: 600px) {
   .availability-selection {
     align-items: stretch;
@@ -804,6 +970,18 @@
   }
 
   .bookings-page__header > .button {
+    width: 100%;
+  }
+
+  .booking-history-page__header {
+    align-items: stretch;
+  }
+
+  .booking-history-page__nav {
+    flex-direction: column;
+  }
+
+  .booking-history-page__nav .button {
     width: 100%;
   }
 
