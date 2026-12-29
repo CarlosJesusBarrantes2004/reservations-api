@@ -177,7 +177,7 @@
 
 ## T15 — Detalle de reserva contextual y acceso directo en UTC
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Crear primero `client/src/features/bookings/pages/BookingDetailPage.test.tsx` con modo contextual local vs directo UTC sin reprogramación, carga, `404`, red, recurso inactivo y turno previo.
