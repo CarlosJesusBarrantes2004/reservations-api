@@ -119,6 +119,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .resource-card__detail dt {
@@ -128,7 +129,9 @@
 
 .resource-card__detail dd {
   margin: 0;
+  min-width: 0;
   color: var(--color-muted);
+  overflow-wrap: anywhere;
 }
 
 .resource-card__notice {
@@ -262,6 +265,7 @@
 }
 
 .resource-schedule__table-wrapper {
+  max-width: 100%;
   overflow-x: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -269,6 +273,7 @@
 
 .resource-schedule__table {
   width: 100%;
+  min-width: 100%;
   border-collapse: collapse;
   background: var(--color-surface);
 }
@@ -406,6 +411,7 @@
   grid-template-columns: minmax(7rem, 0.8fr) minmax(15rem, 1.5fr) auto;
   gap: 0.65rem 1rem;
   align-items: center;
+  min-width: 0;
   padding: 0.65rem 0.75rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-md);
@@ -416,6 +422,7 @@
   display: inline-flex;
   align-items: center;
   gap: 0.5rem;
+  min-width: 0;
   min-height: 2.5rem;
   color: var(--color-heading);
   font-weight: 700;
@@ -432,6 +439,7 @@
   display: flex;
   flex-wrap: wrap;
   gap: 0.65rem;
+  min-width: 0;
 }
 
 .schedule-editor__time {
@@ -447,6 +455,8 @@
 
 .schedule-editor__time input {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 2.5rem;
   padding: 0.45rem 0.6rem;
   border: 1px solid var(--color-border-strong);
@@ -488,6 +498,12 @@
   margin: 0;
 }
 
+@media (max-width: 768px) {
+  .resource-detail__layout {
+    grid-template-columns: 1fr;
+  }
+}
+
 @media (max-width: 720px) {
   .schedule-editor__row {
     grid-template-columns: 1fr;
@@ -502,6 +518,11 @@
 @media (max-width: 480px) {
   .resources-page__header {
     align-items: stretch;
+  }
+
+  .resource-schedule__table th,
+  .resource-schedule__table td {
+    padding: 0.5rem 0.6rem;
   }
 
   .resources-page__header .button {

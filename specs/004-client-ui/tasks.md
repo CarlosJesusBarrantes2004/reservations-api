@@ -215,7 +215,7 @@
 
 ## T18 — Integración final de rutas, accesibilidad, documentación y regresión completa
 
-- [ ] Completada
+- [x] Completada
 
 - **Archivos:**
   - Modificar primero `client/src/App.test.tsx` ampliando la navegación entre recursos, alta, disponibilidad, reservas, detalle contextual/directo, historial contextual/directo y 404, verificando que el contexto habilita hora local/reprogramación y el acceso directo muestra UTC sin reprogramación.

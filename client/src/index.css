@@ -100,6 +100,7 @@ html {
 body {
   margin: 0;
   min-width: 320px;
+  max-width: 100%;
   min-height: 100vh;
   min-height: 100svh;
   line-height: 1.55;
@@ -213,11 +214,13 @@ p {
 }
 
 .app-brand {
+  min-width: 0;
   color: var(--color-heading);
   font-size: 1.15rem;
   font-weight: 800;
   letter-spacing: -0.01em;
   text-decoration: none;
+  overflow-wrap: anywhere;
 }
 
 .app-brand:hover {
@@ -303,12 +306,14 @@ p {
   align-items: center;
   justify-content: center;
   gap: 0.4rem;
+  max-width: 100%;
   min-height: 2.75rem;
   padding: 0.6rem 1.1rem;
   border: 1px solid transparent;
   border-radius: var(--radius-md);
   font-weight: 700;
   line-height: 1.2;
+  overflow-wrap: anywhere;
   text-align: center;
   text-decoration: none;
   cursor: pointer;
@@ -412,6 +417,7 @@ p {
   align-items: flex-start;
   justify-content: space-between;
   gap: 1rem;
+  min-width: 0;
   padding: 0.9rem 1rem;
   border: 1px solid var(--color-border);
   border-left-width: 4px;
@@ -489,6 +495,7 @@ p {
   display: inline-flex;
   align-items: center;
   gap: 0.3rem;
+  max-width: 100%;
   padding: 0.2rem 0.6rem;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-pill);
@@ -498,7 +505,8 @@ p {
   font-weight: 800;
   letter-spacing: 0.04em;
   line-height: 1.4;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
+  white-space: normal;
 }
 
 .status-badge--info {
@@ -529,6 +537,7 @@ p {
   display: flex;
   flex-direction: column;
   gap: 0.35rem;
+  min-width: 0;
 }
 
 .form-field__label {
@@ -544,6 +553,8 @@ p {
 .form-field select,
 .form-field textarea {
   width: 100%;
+  max-width: 100%;
+  min-width: 0;
   min-height: 2.75rem;
   padding: 0.55rem 0.7rem;
   border: 1px solid var(--color-border-strong);
@@ -596,7 +607,7 @@ p {
   box-shadow: var(--shadow-md);
 }
 
-.confirm-dialog:focus {
+.confirm-dialog:focus:not(:focus-visible) {
   outline: none;
 }
 
@@ -613,6 +624,22 @@ p {
   margin-top: 1.5rem;
 }
 
+@media (max-width: 768px) {
+  .app-main {
+    padding: 1.35rem 1rem 2.25rem;
+  }
+}
+
+@media (min-width: 1280px) {
+  .app-header__inner {
+    padding: 0.95rem 1.5rem;
+  }
+
+  .app-main {
+    padding: 2rem 1.5rem 3rem;
+  }
+}
+
 @media (max-width: 640px) {
   .app-header__inner {
     align-items: stretch;
@@ -625,6 +652,7 @@ p {
   .app-nav__link {
     flex: 1;
     justify-content: center;
+    min-width: 0;
   }
 
   .app-main {
@@ -637,6 +665,16 @@ p {
 
   .confirm-dialog__actions .button {
     width: 100%;
+  }
+}
+
+@media (max-width: 360px) {
+  .app-main {
+    padding: 1rem 0.75rem 1.75rem;
+  }
+
+  .button {
+    padding: 0.55rem 0.85rem;
   }
 }
 
